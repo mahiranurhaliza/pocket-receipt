@@ -13,7 +13,6 @@ class DatabaseService {
 
   static const String _dbName = 'pocket_receipt.db';
   static const int _dbVersion = 6;
-  static const int _dbVersion = 5;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -100,13 +99,6 @@ class DatabaseService {
       }
 
       final receiptId = await txn.insert('receipts', data);
-  }
-
-  Future<int> insertReceipt(ReceiptModel receipt) async {
-    final db = await database;
-
-    return db.transaction((txn) async {
-      final receiptId = await txn.insert('receipts', receipt.toMap());
       for (final item in receipt.items) {
         await txn.insert('receipt_items', item.toMap(receiptId: receiptId));
       }
@@ -129,10 +121,6 @@ class DatabaseService {
       orderBy: 'date DESC, id DESC',
     );
 
-  Future<List<ReceiptModel>> getAllReceipts() async {
-    final db = await database;
-    final rows = await db.query('receipts', orderBy: 'date DESC, id DESC')
-
     final List<ReceiptModel> receipts = [];
     for (final row in rows) {
       final id = row['id'] as int;
@@ -151,13 +139,9 @@ class DatabaseService {
   Future<List<ReceiptModel>> getReceiptsByMonth({
     required int year,
     required int month,
-
     String? userId,
   }) async {
     final all = await getAllReceipts(userId: userId);
-  }) async {
-    final all = await getAllReceipts();
-
     return all
         .where((r) => r.date.year == year && r.date.month == month)
         .toList();
@@ -194,13 +178,6 @@ class DatabaseService {
         if (resolvedSource != null) 'source_of_funds': resolvedSource,
         if (resolvedNote != null) 'note': resolvedNote,
         if (resolvedImage != null) 'image_path': resolvedImage,
-        
-        'store_name': ?resolvedStore,
-        'total_amount': ?resolvedTotal,
-        'category': ?resolvedCategory,
-        'source_of_funds': ?resolvedSource,
-        'note': ?resolvedNote,
-        'image_path': ?resolvedImage,
       };
 
       int updated = 0;
@@ -247,10 +224,6 @@ class DatabaseService {
 
   Future<Map<String, double>> getTotalByCategory({String? userId}) async {
     final receipts = await getAllReceipts(userId: userId);
-
-  Future<Map<String, double>> getTotalByCategory() async {
-    final receipts = await getAllReceipts();
-
     final Map<String, double> totals = {};
     for (final receipt in receipts) {
       totals[receipt.category] =
