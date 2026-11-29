@@ -4,21 +4,14 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'login.dart';
 import 'signup.dart';
 
-// void main() {
-//   runApp(
-//     const MaterialApp(
-//       debugShowCheckedModeBanner: false,
-//       home: WelcomeScreen(),
-//     ),
-//   );
-// }
-
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({
     super.key,
+    this.onCreateAccount,
     this.onLogin,
   });
 
+  final VoidCallback? onCreateAccount;
   final VoidCallback? onLogin;
 
   static const _gradient = LinearGradient(
@@ -53,8 +46,6 @@ class WelcomeScreen extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // --- BACKGROUND RADIAL GRADIENT RESPONSIF ---
-                  // Gradien Kuning
                   Positioned(
                     left: constraints.maxWidth * 0.45,
                     top: -34,
@@ -75,7 +66,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Gradien Oranye
                   Positioned(
                     left: constraints.maxWidth * 0.05,
                     top: -9,
@@ -96,7 +86,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Gradien Ungu
                   Positioned(
                     left: -constraints.maxWidth * 0.2,
                     top: -63,
@@ -117,8 +106,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // ---------------------------------------------
-
                   Positioned(
                     width: constraints.maxWidth,
                     height: pageHeight,
@@ -128,7 +115,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: compact ? pageHeight * 0.2 : 190,
                     left: contentLeft,
@@ -145,21 +131,19 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: compact ? pageHeight * 0.25 : 285,
                     left: contentLeft,
                     width: contentWidth,
                     child: Center(
                       child: SvgPicture.asset(
-                        'assets/icons/logo.svg', // Sesuaikan path asset ilustrasi logo Anda
+                        'assets/icons/logo.svg',
                         width: 220,
                         height: 220,
                         fit: BoxFit.contain,
                       ),
                     ),
                   ),
-
                   Positioned(
                     bottom: compact ? pageHeight * 0.12 : 200,
                     left: contentLeft,
@@ -171,13 +155,14 @@ class WelcomeScreen extends StatelessWidget {
                           label: 'Create Account',
                           gradient: _gradient,
                           filled: false,
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SignupScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: onCreateAccount ??
+                              () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SignupScreen(),
+                                  ),
+                                );
+                              },
                         ),
                         const SizedBox(height: 15),
                         _GradientButton(

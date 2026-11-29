@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "475464428948",
+    "project_id": "pocket-receipt-8e0dd",
+    "storage_bucket": "pocket-receipt-8e0dd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:475464428948:android:b9579c2468ad02c3cb7381",
+        "android_client_info": {
+          "package_name": "com.example.receipt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2z8vKSHp4mqqGr2xTA1KpoGFzNKdtl0I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
