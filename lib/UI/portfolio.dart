@@ -30,6 +30,10 @@ class PortfolioDisplayItem {
 class PortfolioScreen extends StatefulWidget {
   const PortfolioScreen({
     super.key,
+    this.period = '',
+    this.expenses = 'Rp0',
+    this.categories = const [],
+    this.pockets = const [],
     this.period = '1 Sep-30 Sep 2026',
     this.expenses = 'Rp1.000.000',
     this.categories = _defaultCategoryItems,

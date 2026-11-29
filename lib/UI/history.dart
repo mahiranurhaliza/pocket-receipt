@@ -39,6 +39,42 @@ class HistoryDayItem {
   final List<HistoryTransactionItem> transactions;
 }
 
+class HistoryTransactionItem {
+  const HistoryTransactionItem({
+    required this.merchant,
+    required this.amount,
+    required this.products,
+    required this.detailTotal,
+    required this.sourceOfFunds,
+    required this.category,
+    this.note = '',
+    this.receiptAsset,
+    this.onTap,
+  });
+
+  final String merchant;
+  final String amount;
+  final List<HistoryProduct> products;
+  final String detailTotal;
+  final String sourceOfFunds;
+  final String category;
+  final String note;
+  final String? receiptAsset;
+  final VoidCallback? onTap;
+}
+
+class HistoryDayItem {
+  const HistoryDayItem({
+    required this.date,
+    required this.dateTime,
+    required this.transactions,
+  });
+
+  final String date;
+  final String dateTime;
+  final List<HistoryTransactionItem> transactions;
+}
+
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
     super.key,

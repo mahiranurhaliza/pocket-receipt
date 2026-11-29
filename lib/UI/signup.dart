@@ -4,24 +4,18 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'home.dart';
 import 'login.dart';
 
-// void main() {
-//   runApp(
-//     const MaterialApp(
-//       debugShowCheckedModeBanner: false,
-//       home: SignupScreen(),
-//     ),
-//   );
-// }
-
 class SignupScreen extends StatefulWidget {
   const SignupScreen({
     super.key,
     this.onSubmit,
+    this.onSubmitWithData,
     this.onGoogleSignup,
     this.onLogin,
   });
 
   final VoidCallback? onSubmit;
+  final void Function(String name, String email, String password)?
+      onSubmitWithData;
   final VoidCallback? onGoogleSignup;
   final VoidCallback? onLogin;
 
@@ -53,6 +47,35 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
+  void _triggerSubmit() {
+    if (widget.onSubmitWithData != null) {
+      widget.onSubmitWithData!(
+        _nameController.text,
+        _emailController.text,
+        _passwordController.text,
+      );
+      return;
+    }
+    if (widget.onSubmit != null) {
+      widget.onSubmit!.call();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => const HomeScreen(),
+      ),
+      (route) => false,
+    );
+  }
+
+  void _goToLogin() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => const LoginScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -74,7 +97,6 @@ class _SignupScreenState extends State<SignupScreen> {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // --- BACKGROUND RADIAL GRADIENT RESPONSIF ---
                   Positioned(
                     left: constraints.maxWidth * 0.45,
                     top: -34,
@@ -135,8 +157,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                     ),
                   ),
-                  // ---------------------------------------------
-
                   Positioned(
                     width: constraints.maxWidth,
                     height: pageHeight,
@@ -146,7 +166,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: -63,
                     left: (constraints.maxWidth - 578) / 2,
@@ -157,10 +176,8 @@ class _SignupScreenState extends State<SignupScreen> {
                       fit: BoxFit.fill,
                     ),
                   ),
-
                   Positioned(
                     top: 260,
-                    //left: contentLeft,
                     width: constraints.maxWidth,
                     child: SvgPicture.asset(
                       'assets/cover/background.svg',
@@ -168,7 +185,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       fit: BoxFit.fill,
                     ),
                   ),
-
                   Positioned(
                     top: 42,
                     left: contentLeft > 17 ? contentLeft : 17,
@@ -182,7 +198,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: 277,
                     left: contentLeft,
@@ -199,7 +214,6 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: 328,
                     left: contentLeft,
@@ -227,20 +241,12 @@ class _SignupScreenState extends State<SignupScreen> {
                           obscureText: true,
                           textInputAction: TextInputAction.done,
                           autofillHints: const [AutofillHints.newPassword],
-                          onSubmitted: (_) => widget.onSubmit?.call(),
+                          onSubmitted: (_) => _triggerSubmit(),
                         ),
                         const SizedBox(height: 20),
                         _ActionButton(
                           label: 'Get Started',
-                          onPressed: widget.onSubmit ??
-                              () {
-                                Navigator.of(context).pushAndRemoveUntil(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const HomeScreen(),
-                                  ),
-                                  (route) => false,
-                                );
-                              },
+                          onPressed: _triggerSubmit,
                         ),
                         const SizedBox(height: 23),
                         const _OrDivider(),
@@ -250,14 +256,7 @@ class _SignupScreenState extends State<SignupScreen> {
                         ),
                         const SizedBox(height: 16),
                         _LoginPrompt(
-                          onPressed: widget.onLogin ??
-                              () {
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const LoginScreen(),
-                                  ),
-                                );
-                              },
+                          onPressed: widget.onLogin ?? _goToLogin,
                         ),
                       ],
                     ),

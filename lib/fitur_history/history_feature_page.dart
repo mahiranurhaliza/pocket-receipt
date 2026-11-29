@@ -5,6 +5,15 @@ import '../UI/history.dart';
 import '../UI/historyDetailed.dart';
 import 'history_controller.dart';
 
+void main() {
+  runApp(
+    const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: HistoryFeaturePage(),
+    ),
+  );
+}
+
 class HistoryFeaturePage extends StatefulWidget {
   const HistoryFeaturePage({super.key});
 

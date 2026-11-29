@@ -7,10 +7,12 @@ import 'receipt_model.dart';
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._internal();
   static Database? _database;
+  static String? currentUserId;
 
   DatabaseService._internal();
 
   static const String _dbName = 'pocket_receipt.db';
+  static const int _dbVersion = 6;
   static const int _dbVersion = 5;
 
   Future<Database> get database async {
@@ -35,6 +37,7 @@ class DatabaseService {
     await db.execute('''
       CREATE TABLE receipts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL DEFAULT '',
         store_name TEXT NOT NULL,
         date TEXT NOT NULL,
         total_amount REAL NOT NULL,
@@ -76,6 +79,27 @@ class DatabaseService {
         "ALTER TABLE receipts ALTER COLUMN category SET DEFAULT 'Makanan'",
       ).catchError((_) async {});
     }
+
+    if (oldVersion < 6) {
+      await db.execute(
+        "ALTER TABLE receipts ADD COLUMN user_id TEXT NOT NULL DEFAULT ''",
+      ).catchError((_) async {});
+    }
+  }
+
+  Future<int> insertReceipt(ReceiptModel receipt, {String? userId}) async {
+    final db = await database;
+    final resolvedUserId = (userId ?? currentUserId ?? '').trim();
+
+    return db.transaction((txn) async {
+      final data = Map<String, Object?>.from(receipt.toMap());
+      if (resolvedUserId.isNotEmpty) {
+        data['user_id'] = resolvedUserId;
+      } else {
+        data.putIfAbsent('user_id', () => '');
+      }
+
+      final receiptId = await txn.insert('receipts', data);
   }
 
   Future<int> insertReceipt(ReceiptModel receipt) async {
@@ -90,9 +114,24 @@ class DatabaseService {
     });
   }
 
+  Future<List<ReceiptModel>> getAllReceipts({String? userId}) async {
+    final db = await database;
+    final resolvedUserId = (userId ?? currentUserId ?? '').trim();
+
+    if (resolvedUserId.isEmpty) {
+      return [];
+    }
+
+    final rows = await db.query(
+      'receipts',
+      where: 'user_id = ?',
+      whereArgs: [resolvedUserId],
+      orderBy: 'date DESC, id DESC',
+    );
+
   Future<List<ReceiptModel>> getAllReceipts() async {
     final db = await database;
-    final rows = await db.query('receipts', orderBy: 'date DESC, id DESC');
+    final rows = await db.query('receipts', orderBy: 'date DESC, id DESC')
 
     final List<ReceiptModel> receipts = [];
     for (final row in rows) {
@@ -112,8 +151,13 @@ class DatabaseService {
   Future<List<ReceiptModel>> getReceiptsByMonth({
     required int year,
     required int month,
+
+    String? userId,
+  }) async {
+    final all = await getAllReceipts(userId: userId);
   }) async {
     final all = await getAllReceipts();
+
     return all
         .where((r) => r.date.year == year && r.date.month == month)
         .toList();
@@ -144,6 +188,13 @@ class DatabaseService {
 
     return db.transaction((txn) async {
       final values = <String, Object?>{
+        if (resolvedStore != null) 'store_name': resolvedStore,
+        if (resolvedTotal != null) 'total_amount': resolvedTotal,
+        if (resolvedCategory != null) 'category': resolvedCategory,
+        if (resolvedSource != null) 'source_of_funds': resolvedSource,
+        if (resolvedNote != null) 'note': resolvedNote,
+        if (resolvedImage != null) 'image_path': resolvedImage,
+        
         'store_name': ?resolvedStore,
         'total_amount': ?resolvedTotal,
         'category': ?resolvedCategory,
@@ -194,8 +245,12 @@ class DatabaseService {
     });
   }
 
+  Future<Map<String, double>> getTotalByCategory({String? userId}) async {
+    final receipts = await getAllReceipts(userId: userId);
+
   Future<Map<String, double>> getTotalByCategory() async {
     final receipts = await getAllReceipts();
+
     final Map<String, double> totals = {};
     for (final receipt in receipts) {
       totals[receipt.category] =

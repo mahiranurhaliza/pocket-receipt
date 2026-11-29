@@ -4,24 +4,17 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'home.dart';
 import 'signup.dart';
 
-// void main() {
-//   runApp(
-//     const MaterialApp(
-//       debugShowCheckedModeBanner: false,
-//       home: LoginScreen(),
-//     ),
-//   );
-// }
-
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     this.onSubmit,
+    this.onSubmitWithData,
     this.onGoogleLogin,
     this.onForgotPassword,
   });
 
   final VoidCallback? onSubmit;
+  final void Function(String email, String password)? onSubmitWithData;
   final VoidCallback? onGoogleLogin;
   final VoidCallback? onForgotPassword;
 
@@ -51,6 +44,34 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _triggerSubmit() {
+    if (widget.onSubmitWithData != null) {
+      widget.onSubmitWithData!(
+        _emailController.text,
+        _passwordController.text,
+      );
+      return;
+    }
+    if (widget.onSubmit != null) {
+      widget.onSubmit!.call();
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => const HomeScreen(),
+      ),
+      (route) => false,
+    );
+  }
+
+  void _goToSignup() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => const SignupScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -72,7 +93,6 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // --- BACKGROUND RADIAL GRADIENT RESPONSIF ---
                   Positioned(
                     left: constraints.maxWidth * 0.45,
                     top: -34,
@@ -133,8 +153,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-                  // ---------------------------------------------
-
                   Positioned(
                     width: constraints.maxWidth,
                     height: pageHeight,
@@ -144,8 +162,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-
-                  // Aset SVG dekorasi asli tetap ada
                   Positioned(
                     top: -63,
                     left: (constraints.maxWidth - 578) / 2,
@@ -156,8 +172,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       fit: BoxFit.fill,
                     ),
                   ),
-
-                  // Background cover dibuat mengikuti lebar contentWidth agar responsif
                   Positioned(
                     top: 260,
                     width: constraints.maxWidth,
@@ -167,8 +181,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       fit: BoxFit.fill,
                     ),
                   ),
-
-                  // Tombol Back diselaraskan dengan batas kiri contentLeft
                   Positioned(
                     top: 42,
                     left: contentLeft > 17 ? contentLeft : 17,
@@ -182,8 +194,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-
-                  // Teks judul
                   Positioned(
                     top: 277,
                     left: contentLeft,
@@ -200,8 +210,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-
-                  // Form Input & Tombol-tombol
                   Positioned(
                     top: 328,
                     left: contentLeft,
@@ -222,7 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           obscureText: true,
                           textInputAction: TextInputAction.done,
                           autofillHints: const [AutofillHints.password],
-                          onSubmitted: (_) => widget.onSubmit?.call(),
+                          onSubmitted: (_) => _triggerSubmit(),
                         ),
                         const SizedBox(height: 3),
                         Align(
@@ -248,15 +256,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 27),
                         _GradientButton(
                           label: 'Log In',
-                          onPressed: widget.onSubmit ??
-                              () {
-                                Navigator.of(context).pushAndRemoveUntil(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const HomeScreen(),
-                                  ),
-                                  (route) => false,
-                                );
-                              },
+                          onPressed: _triggerSubmit,
                         ),
                         const SizedBox(height: 23),
                         const _OrDivider(),
@@ -266,13 +266,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 16),
                         _SignupPrompt(
-                          onPressed: () {
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const SignupScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: _goToSignup,
                         ),
                       ],
                     ),

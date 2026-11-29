@@ -1,8 +1,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Izin untuk menggunakan kamera perangkat (plugin camera) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Opsional: untuk akses penyimpanan/galeri pada Android <= 12 (API 32) -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- Opsional: menandai hardware kamera tidak wajib agar lebih fleksibel di berbagai perangkat -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <application
+        android:label="receipt"
+                 
     <uses-permission android:name="android.permission.CAMERA" />
 
     <application
         android:label="pocket-receipt"
+
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -19,9 +36,14 @@
                  while the Flutter UI initializes. After that, this theme continues
                  to determine the Window background behind the Flutter UI. -->
             <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme"
+                />
+          
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+          
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -44,4 +66,5 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
+</manifest>
 </manifest>

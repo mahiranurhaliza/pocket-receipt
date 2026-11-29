@@ -22,6 +22,7 @@ class HomeScreen extends StatelessWidget {
     this.period = '1 Sep-30 Sep 2026',
     this.expenses = 'Rp1.000.000',
     this.onProfile,
+    this.onProfileTap,
     this.onPortfolio,
     this.onStatistic,
     this.onHistory,
@@ -32,6 +33,7 @@ class HomeScreen extends StatelessWidget {
   final String period;
   final String expenses;
   final VoidCallback? onProfile;
+  final VoidCallback? onProfileTap;
   final VoidCallback? onPortfolio;
   final VoidCallback? onStatistic;
   final VoidCallback? onHistory;
@@ -129,6 +131,8 @@ class HomeScreen extends StatelessWidget {
                     width: constraints.maxWidth,
                     height: pageHeight,
                     child: Container(
+                      decoration: const BoxDecoration(
+                        color: Color(0x55F8F8F8),
                       decoration: BoxDecoration(
                         color: const Color(0x55F8F8F8),
                       ),
@@ -147,6 +151,7 @@ class HomeScreen extends StatelessWidget {
                     child: _ProfileCard(
                       userName: userName,
                       onPressed: onProfile,
+                      onProfileIconTap: onProfileTap,
                     ),
                   ),
                   Positioned(
@@ -253,10 +258,15 @@ class _AppLogo extends StatelessWidget {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.userName, this.onPressed});
+  const _ProfileCard({
+    required this.userName,
+    this.onPressed,
+    this.onProfileIconTap,
+  });
 
   final String userName;
   final VoidCallback? onPressed;
+  final VoidCallback? onProfileIconTap;
 
   @override
   Widget build(BuildContext context) {
@@ -271,24 +281,32 @@ class _ProfileCard extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 15),
-              Container(
-                width: 43.83,
-                height: 43.83,
-                decoration: ShapeDecoration(
-                  color: const Color(0xFFF8F8F8),
-                  shape: OvalBorder(
-                    side: BorderSide(
-                      width: 1,
-                      strokeAlign: BorderSide.strokeAlignCenter,
-                      color: const Color(0xFF1E1E1E),
+              Material(
+                color: const Color(0xFFF8F8F8),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onProfileIconTap ?? onPressed,
+                  child: Container(
+                    width: 43.83,
+                    height: 43.83,
+                    decoration: ShapeDecoration(
+                      color: Colors.transparent,
+                      shape: OvalBorder(
+                        side: BorderSide(
+                          width: 1,
+                          strokeAlign: BorderSide.strokeAlignCenter,
+                          color: const Color(0xFF1E1E1E),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                child: Center(
-                  child: SvgPicture.asset(
-                    'assets/icons/profile.svg',
-                    width: 32.87,
-                    height: 32.87,
+                    child: Center(
+                      child: SvgPicture.asset(
+                        'assets/icons/profile.svg',
+                        width: 32.87,
+                        height: 32.87,
+                      ),
+                    ),
                   ),
                 ),
               ),
