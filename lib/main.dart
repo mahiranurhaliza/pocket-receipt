@@ -8,10 +8,18 @@ import '../backend/fitur_statistic.dart';
 import '../UI/home.dart';
 import '../database/auth_flow.dart';
 
+import 'database/database_service.dart';
+import 'fitur_history/history_feature_page.dart';
+import 'backend/fitur_portfolio.dart';
+import 'fitur_scan/scan_feature_page.dart';
+import 'backend/fitur_statistic.dart';
+import 'UI/home.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DatabaseService.instance.database;
   await AuthService().database;
+  
   runApp(const PocketReceiptApp());
 }
 
@@ -85,6 +93,7 @@ class PocketReceiptApp extends StatelessWidget {
       theme: ThemeData(
         fontFamily: 'Bricolage Grotesque',
       ),
+
       home: AuthFlowScreen(
         onSignedOut: () => _bindActiveUser(null),
         onAuthenticated: (authContext, user, onLogoutRequested) => _buildHome(
@@ -231,6 +240,39 @@ class _UserHomeContainerState extends State<_UserHomeContainer> {
         await Navigator.of(context).pushNamed(PocketReceiptApp.statisticRoute);
         _refreshSummary();
       },
+
+      home: Builder(
+        builder: (context) => HomeScreen(
+          onHistory: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const HistoryFeaturePage(),
+              ),
+            );
+          },
+          onScan: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ScanFeaturePage(),
+              ),
+            );
+          },
+          onPortfolio: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FiturPortfolio(),
+              ),
+            );
+          },
+          onStatistic: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FiturStatistic(),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

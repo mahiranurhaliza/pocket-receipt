@@ -133,6 +133,8 @@ class HomeScreen extends StatelessWidget {
                     child: Container(
                       decoration: const BoxDecoration(
                         color: Color(0x55F8F8F8),
+                      decoration: BoxDecoration(
+                        color: const Color(0x55F8F8F8),
                       ),
                     ),
                   ),

@@ -26,6 +26,7 @@ class ReceiptRecord {
   static ReceiptRecord fromReceiptModel(
     ReceiptModel model, {
     String userId = '',
+    String userId = 'local',
   }) {
     final safeAmount = model.totalAmount.isFinite && model.totalAmount > 0
         ? model.totalAmount.round()
@@ -88,6 +89,9 @@ class DatabaseReceiptRepository implements ReceiptRepository {
     final receipts = await _db.getAllReceipts(userId: resolvedUserId);
     return receipts
         .map((r) => ReceiptRecord.fromReceiptModel(r, userId: resolvedUserId))
+    final receipts = await _db.getAllReceipts();
+    return receipts
+        .map((r) => ReceiptRecord.fromReceiptModel(r, userId: userId))
         .toList();
   }
 }
@@ -193,6 +197,7 @@ String dateLabel(DateTime d) => '${d.day} ${monthNames[d.month - 1]} ${d.year}';
 /// Reads from local database (`pocket_receipt.db`) by default.
 class AnalyticsSource {
   static String userId = '';
+  static String userId = 'local';
   static ReceiptRepository repository = DatabaseReceiptRepository();
 }
 

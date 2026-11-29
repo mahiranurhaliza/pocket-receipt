@@ -43,6 +43,10 @@ class StatisticScreen extends StatelessWidget {
     this.maxValue = 40000,
     this.weeklyItems = const [],
     this.dayCards = const [],
+    this.totalExpense = 'Rp231.000',
+    this.maxValue = 440000,
+    this.weeklyItems = _defaultWeeklyData,
+    this.dayCards = _defaultDayCards,
   });
 
   final String title;
