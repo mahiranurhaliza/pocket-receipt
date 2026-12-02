@@ -45,6 +45,7 @@ class ReceiptItem {
 class ReceiptModel {
   final String id;
   final String? firestoreId;
+  final String? clientSyncId;
   final String storeName;
   final DateTime date;
   final double totalAmount;
@@ -57,6 +58,7 @@ class ReceiptModel {
   const ReceiptModel({
     this.id = '',
     this.firestoreId,
+    this.clientSyncId,
     required this.storeName,
     required this.date,
     required this.totalAmount,
@@ -74,9 +76,20 @@ class ReceiptModel {
     return id;
   }
 
+  String get resolvedSyncId {
+    if (clientSyncId != null && clientSyncId!.trim().isNotEmpty) {
+      return clientSyncId!.trim();
+    }
+    if (firestoreId != null && firestoreId!.trim().isNotEmpty) {
+      return firestoreId!.trim();
+    }
+    return '${date.toUtc().millisecondsSinceEpoch}_${storeName.trim().toLowerCase()}_${totalAmount.toStringAsFixed(0)}';
+  }
+
   ReceiptModel copyWith({
     String? id,
     String? firestoreId,
+    String? clientSyncId,
     String? storeName,
     DateTime? date,
     double? totalAmount,
@@ -89,6 +102,7 @@ class ReceiptModel {
     return ReceiptModel(
       id: id ?? this.id,
       firestoreId: firestoreId ?? this.firestoreId,
+      clientSyncId: clientSyncId ?? this.clientSyncId,
       storeName: storeName ?? this.storeName,
       date: date ?? this.date,
       totalAmount: totalAmount ?? this.totalAmount,
@@ -103,6 +117,7 @@ class ReceiptModel {
   Map<String, dynamic> toMap() {
     return {
       'firestore_id': firestoreId,
+      'client_sync_id': resolvedSyncId,
       'store_name': storeName,
       'date': date.toIso8601String(),
       'total_amount': totalAmount,
@@ -127,6 +142,7 @@ class ReceiptModel {
               .toList();
 
     final parsedFirestoreId = map['firestore_id']?.toString();
+    final parsedClientSyncId = map['client_sync_id']?.toString();
     final rawId = (map['id'] ?? '').toString();
 
     return ReceiptModel(
@@ -134,6 +150,10 @@ class ReceiptModel {
       firestoreId: (parsedFirestoreId != null && parsedFirestoreId.isNotEmpty)
           ? parsedFirestoreId
           : (int.tryParse(rawId) == null && rawId.isNotEmpty ? rawId : null),
+      clientSyncId:
+          (parsedClientSyncId != null && parsedClientSyncId.isNotEmpty)
+              ? parsedClientSyncId
+              : null,
       storeName: (map['store_name'] ?? 'Merchant').toString(),
       date: DateTime.tryParse((map['date'] ?? '').toString()) ?? DateTime.now(),
       totalAmount: (map['total_amount'] as num?)?.toDouble() ?? 0.0,
@@ -147,6 +167,7 @@ class ReceiptModel {
 
   Map<String, dynamic> toFirestore() {
     return {
+      'client_sync_id': resolvedSyncId,
       'store_name': storeName,
       'date': Timestamp.fromDate(date),
       'total_amount': totalAmount,
@@ -179,9 +200,14 @@ class ReceiptModel {
         .map(ReceiptItem.fromMap)
         .toList();
 
+    final rawClientSyncId = data['client_sync_id']?.toString().trim();
+
     return ReceiptModel(
       id: doc.id,
       firestoreId: doc.id,
+      clientSyncId: (rawClientSyncId != null && rawClientSyncId.isNotEmpty)
+          ? rawClientSyncId
+          : doc.id,
       storeName: (data['store_name'] ?? 'Merchant').toString(),
       date: parsedDate,
       totalAmount: (data['total_amount'] as num?)?.toDouble() ?? 0.0,

@@ -12,7 +12,7 @@ class DatabaseService {
   DatabaseService._internal();
 
   static const String _dbName = 'pocket_receipt.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -38,6 +38,7 @@ class DatabaseService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id TEXT NOT NULL DEFAULT '',
         firestore_id TEXT,
+        client_sync_id TEXT,
         is_synced INTEGER NOT NULL DEFAULT 0,
         store_name TEXT NOT NULL,
         date TEXT NOT NULL,
@@ -95,22 +96,32 @@ class DatabaseService {
         'ALTER TABLE receipts ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 0',
       ).catchError((_) async {});
     }
+
+    if (oldVersion < 8) {
+      await db.execute(
+        'ALTER TABLE receipts ADD COLUMN client_sync_id TEXT',
+      ).catchError((_) async {});
+    }
   }
 
   Future<int> insertReceipt(
     ReceiptModel receipt, {
     String? userId,
     String? firestoreId,
+    String? clientSyncId,
     int isSynced = 0,
   }) async {
     final db = await database;
     final resolvedUserId = (userId ?? currentUserId ?? '').trim();
     final resolvedFirestoreId = firestoreId ?? receipt.firestoreId;
+    final resolvedSyncId =
+        (clientSyncId ?? receipt.clientSyncId ?? receipt.resolvedSyncId).trim();
 
     return db.transaction((txn) async {
       final data = <String, Object?>{
         'user_id': resolvedUserId,
         'firestore_id': resolvedFirestoreId,
+        'client_sync_id': resolvedSyncId,
         'is_synced': isSynced,
         'store_name': receipt.storeName,
         'date': receipt.date.toIso8601String(),
@@ -172,7 +183,9 @@ class DatabaseService {
 
     final rows = await db.query(
       'receipts',
-      where: resolvedUserId.isEmpty ? 'is_synced = 0' : 'user_id = ? AND is_synced = 0',
+      where: resolvedUserId.isEmpty
+          ? 'is_synced = 0'
+          : 'user_id = ? AND is_synced = 0',
       whereArgs: resolvedUserId.isEmpty ? null : [resolvedUserId],
       orderBy: 'id ASC',
     );
@@ -197,6 +210,7 @@ class DatabaseService {
   Future<void> markSynced({
     required int localId,
     String? firestoreId,
+    String? clientSyncId,
     int isSynced = 1,
   }) async {
     final db = await database;
@@ -205,11 +219,56 @@ class DatabaseService {
       {
         if (firestoreId != null && firestoreId.isNotEmpty)
           'firestore_id': firestoreId,
+        if (clientSyncId != null && clientSyncId.isNotEmpty)
+          'client_sync_id': clientSyncId,
         'is_synced': isSynced,
       },
       where: 'id = ?',
       whereArgs: [localId],
     );
+  }
+
+  Future<void> deduplicateLocalReceipts({required String userId}) async {
+    final cleanUserId = userId.trim();
+    if (cleanUserId.isEmpty) return;
+
+    final all = await getAllReceipts(userId: cleanUserId);
+    final Map<String, ReceiptModel> keepByKey = {};
+    final List<int> duplicateIds = [];
+
+    for (final item in all) {
+      final localId = int.tryParse(item.id);
+      if (localId == null) continue;
+
+      final key = (item.firestoreId != null && item.firestoreId!.isNotEmpty)
+          ? 'fs_${item.firestoreId}'
+          : (item.clientSyncId != null && item.clientSyncId!.isNotEmpty)
+              ? 'cs_${item.clientSyncId}'
+              : 'fb_${item.storeName.trim().toLowerCase()}_${item.date.toUtc().millisecondsSinceEpoch}_${item.totalAmount.toStringAsFixed(0)}';
+
+      final existing = keepByKey[key];
+      if (existing == null) {
+        keepByKey[key] = item;
+      } else {
+        final existingId = int.tryParse(existing.id) ?? 0;
+        final existingSynced = (existing.firestoreId?.isNotEmpty == true) ? 1 : 0;
+        final currentSynced = (item.firestoreId?.isNotEmpty == true) ? 1 : 0;
+
+        if (currentSynced > existingSynced ||
+            (currentSynced == existingSynced && localId > existingId)) {
+          duplicateIds.add(existingId);
+          keepByKey[key] = item;
+        } else {
+          duplicateIds.add(localId);
+        }
+      }
+    }
+
+    for (final dupId in duplicateIds) {
+      if (dupId > 0) {
+        await deleteReceipt(dupId.toString());
+      }
+    }
   }
 
   Future<List<ReceiptModel>> getReceiptsByMonth({
@@ -226,6 +285,7 @@ class DatabaseService {
   Future<int> updateReceipt({
     String? id,
     String? firestoreId,
+    String? clientSyncId,
     int? isSynced,
     String? storeName,
     double? totalAmount,
@@ -242,6 +302,7 @@ class DatabaseService {
 
     final db = await database;
     final resolvedFirestoreId = firestoreId ?? model?.firestoreId;
+    final resolvedClientSyncId = clientSyncId ?? model?.clientSyncId;
     final resolvedStore = model?.storeName ?? storeName;
     final resolvedTotal = model?.totalAmount ?? totalAmount;
     final resolvedCategory = model?.category ?? category;
@@ -253,6 +314,7 @@ class DatabaseService {
     return db.transaction((txn) async {
       final values = <String, Object?>{
         if (resolvedFirestoreId != null) 'firestore_id': resolvedFirestoreId,
+        if (resolvedClientSyncId != null) 'client_sync_id': resolvedClientSyncId,
         if (isSynced != null) 'is_synced': isSynced,
         if (resolvedStore != null) 'store_name': resolvedStore,
         if (resolvedTotal != null) 'total_amount': resolvedTotal,

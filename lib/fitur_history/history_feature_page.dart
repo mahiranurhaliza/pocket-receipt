@@ -26,6 +26,7 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
 
   int _selectedMonthIndex = DateTime.now().month - 1;
   bool _loading = true;
+  bool _didInitialCloudSync = false;
   List<HistoryDayItem> _days = const [];
 
   @override
@@ -78,7 +79,9 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
       _loading = false;
     });
 
-    if (!syncWithCloud) return;
+    final shouldSync = syncWithCloud && !_didInitialCloudSync;
+    if (!shouldSync) return;
+    _didInitialCloudSync = true;
 
     final syncedReceipts = await _controller.loadReceiptsForMonthIndex(
       _selectedMonthIndex,
