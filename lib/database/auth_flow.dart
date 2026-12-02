@@ -1,10 +1,13 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../backend/fitur_portfolio.dart';
 import '../UI/home.dart';
 import '../UI/login.dart';
 import '../UI/signup.dart';
 import '../UI/welcome.dart';
 import 'auth_service.dart';
+import 'database_service.dart';
 import 'user_model.dart';
 
 export 'auth_service.dart';
@@ -43,6 +46,20 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
   late final Future<SessionSnapshot> _sessionFuture =
       _authService.loadSessionSnapshot();
 
+  void _syncActiveUserContext(UserModel? user) {
+    final firebaseUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+    final fallbackId = user?.id?.toString().trim() ?? '';
+    final resolvedId = firebaseUid.isNotEmpty ? firebaseUid : fallbackId;
+
+    DatabaseService.currentUserId = resolvedId.isNotEmpty ? resolvedId : null;
+    AnalyticsSource.userId = resolvedId;
+  }
+
+  void _clearActiveUserContext() {
+    DatabaseService.currentUserId = null;
+    AnalyticsSource.userId = '';
+  }
+
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -62,6 +79,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     );
     if (!routeContext.mounted) return;
     if (result.success && result.user != null) {
+      _syncActiveUserContext(result.user);
       _goToHome(routeContext, result.user!, source);
     } else {
       _showMessage(routeContext, result.message);
@@ -81,6 +99,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     );
     if (!routeContext.mounted) return;
     if (result.success && result.user != null) {
+      _syncActiveUserContext(result.user);
       _goToHome(routeContext, result.user!, AuthEntrySource.signup);
     } else {
       _showMessage(routeContext, result.message);
@@ -98,6 +117,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     );
     if (!routeContext.mounted) return;
     if (result.success && result.user != null) {
+      _syncActiveUserContext(result.user);
       _goToHome(routeContext, result.user!, AuthEntrySource.login);
     } else {
       _showMessage(routeContext, result.message);
@@ -175,6 +195,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     if (shouldLogout != true || !homeContext.mounted) return;
 
     await _authService.logout();
+    _clearActiveUserContext();
     widget.onSignedOut?.call();
     if (!homeContext.mounted) return;
 
@@ -193,6 +214,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     UserModel user,
     AuthEntrySource source,
   ) {
+    _syncActiveUserContext(user);
     return widget.onAuthenticated?.call(
           context,
           user,
@@ -263,6 +285,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
           return _buildHomeForUser(context, activeUser, resolvedSource);
         }
 
+        _clearActiveUserContext();
         return WelcomeScreen(
           onCreateAccount: () => _openSignup(context),
           onLogin: () => _openLogin(context),

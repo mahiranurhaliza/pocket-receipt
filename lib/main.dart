@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../database/database_service.dart';
@@ -10,6 +11,7 @@ import '../database/auth_flow.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   await DatabaseService.instance.database;
   await AuthService().database;
   runApp(const PocketReceiptApp());
@@ -48,7 +50,7 @@ class PocketReceiptApp extends StatelessWidget {
     final snapshot = AuthService.activeSessionNotifier.value;
     final user = snapshot.user;
     final resolvedUserId =
-        user?.id?.toString() ?? user?.email ?? AnalyticsSource.userId ?? '';
+        user?.effectiveUserId ?? AnalyticsSource.userId;
     final resolvedName =
         (user?.name.trim().isNotEmpty ?? false) ? user!.name.trim() : 'You';
 
@@ -65,7 +67,7 @@ class PocketReceiptApp extends StatelessWidget {
               onAuthenticated: (ctx, activeUser, onLogoutRequested) =>
                   _buildHome(
                 ctx,
-                userId: activeUser.id?.toString() ?? activeUser.email,
+                userId: activeUser.effectiveUserId,
                 userName: activeUser.name,
                 onProfileTap: onLogoutRequested,
               ),
@@ -89,7 +91,7 @@ class PocketReceiptApp extends StatelessWidget {
         onSignedOut: () => _bindActiveUser(null),
         onAuthenticated: (authContext, user, onLogoutRequested) => _buildHome(
           authContext,
-          userId: user.id?.toString() ?? user.email,
+          userId: user.effectiveUserId,
           userName: user.name,
           onProfileTap: onLogoutRequested,
         ),
@@ -136,7 +138,7 @@ class PocketReceiptApp extends StatelessWidget {
                 onAuthenticated: (authContext, user, onLogoutRequested) =>
                     _buildHome(
                   authContext,
-                  userId: user.id?.toString() ?? user.email,
+                  userId: user.effectiveUserId,
                   userName: user.name,
                   onProfileTap: onLogoutRequested,
                 ),

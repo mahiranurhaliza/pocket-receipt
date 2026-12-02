@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:intl/intl.dart';
 
-import '../database/database_service.dart';
 import '../database/receipt_model.dart';
+import '../database/receipt_sync_service.dart';
 import '../UI/historyDetailed.dart';
 
 class HistoryDayGroup {
@@ -19,10 +19,10 @@ class HistoryDayGroup {
 }
 
 class HistoryController {
-  HistoryController({DatabaseService? databaseService})
-      : _db = databaseService ?? DatabaseService.instance;
+  HistoryController({ReceiptSyncService? syncService})
+      : _syncService = syncService ?? ReceiptSyncService();
 
-  final DatabaseService _db;
+  final ReceiptSyncService _syncService;
 
   static const List<String> monthNames = [
     'Jan',
@@ -75,10 +75,15 @@ class HistoryController {
     return isNegative ? -parsed : parsed;
   }
 
-  Future<List<ReceiptModel>> loadReceiptsForMonthIndex(int monthIndex) async {
+  Future<List<ReceiptModel>> loadReceiptsForMonthIndex(
+    int monthIndex, {
+    bool syncWithCloud = true,
+  }) async {
     final safeIndex = monthIndex.clamp(0, monthNumbers.length - 1);
     final targetMonth = monthNumbers[safeIndex];
-    final allReceipts = await _db.getAllReceipts();
+    final allReceipts = syncWithCloud
+        ? await _syncService.getReceiptsAndSync()
+        : await _syncService.getLocalReceipts();
 
     return allReceipts
         .where((receipt) => receipt.date.month == targetMonth)
@@ -132,9 +137,8 @@ class HistoryController {
     required ReceiptModel original,
     required HistoryDetailedResult result,
   }) async {
-    if (original.id == null) return;
+    if (original.id.isEmpty) return;
 
-    // Menggabungkan item dengan nama yang sama berdasarkan harga satuan (`price`)
     final Map<String, ReceiptItem> mergedMap = {};
     for (var i = 0; i < result.products.length; i++) {
       final prod = result.products[i];
@@ -167,8 +171,7 @@ class HistoryController {
       (sum, item) => sum + item.subtotal,
     );
 
-    await _db.updateReceipt(
-      id: original.id!,
+    final updatedReceipt = original.copyWith(
       storeName: result.merchant.trim().isEmpty
           ? original.storeName
           : result.merchant.trim(),
@@ -178,12 +181,12 @@ class HistoryController {
       note: result.note.trim(),
       items: updatedItems,
     );
+
+    await _syncService.updateReceipt(updatedReceipt);
   }
 
   Future<void> deleteReceiptWithImage(ReceiptModel receipt) async {
-    if (receipt.id != null) {
-      await _db.deleteReceipt(receipt.id!);
-    }
+    await _syncService.deleteReceipt(receipt);
 
     final imagePath = receipt.imagePath;
     if (imagePath != null && imagePath.isNotEmpty) {

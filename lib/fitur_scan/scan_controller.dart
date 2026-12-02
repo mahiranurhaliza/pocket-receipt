@@ -7,8 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../database/database_service.dart';
 import '../database/receipt_model.dart';
+import '../database/receipt_sync_service.dart';
 import 'ocr_service.dart';
 
 class ScanCaptureOutcome {
@@ -27,10 +27,13 @@ class ScanController {
   ScanController({
     this.preferredCamera,
     ImagePicker? imagePicker,
-  }) : _imagePicker = imagePicker ?? ImagePicker();
+    ReceiptSyncService? syncService,
+  })  : _imagePicker = imagePicker ?? ImagePicker(),
+        _syncService = syncService ?? ReceiptSyncService();
 
   final CameraDescription? preferredCamera;
   final ImagePicker _imagePicker;
+  final ReceiptSyncService _syncService;
 
   CameraController? _cameraController;
   bool _flashEnabled = false;
@@ -187,24 +190,28 @@ class ScanController {
     final file = File(sourcePath);
     if (!file.existsSync()) return null;
 
-    final appDir = await getApplicationDocumentsDirectory();
-    final fileName =
-        'receipt_${DateTime.now().millisecondsSinceEpoch}${p.extension(sourcePath)}';
-    final copied = await file.copy(p.join(appDir.path, fileName));
-    return copied.path;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final fileName =
+          'receipt_${DateTime.now().millisecondsSinceEpoch}${p.extension(sourcePath)}';
+      final copied = await file.copy(p.join(appDir.path, fileName));
+      return copied.path;
+    } catch (_) {
+      return sourcePath;
+    }
   }
 
   List<ReceiptItem> normalizeItems(List<ReceiptItem> rawItems) {
-  final blockedWords = RegExp(
-    r'\b(total|total item|total belanja|total disc|subtotal|sub total|subtota\w*|jumlah|tunai|kembalian)\b',
-    caseSensitive: false,
-  );
+    final blockedWords = RegExp(
+      r'\b(total|total item|total belanja|total disc|subtotal|sub total|subtota\w*|jumlah|tunai|kembalian)\b',
+      caseSensitive: false,
+    );
 
-  final filtered = rawItems
-      .where((item) => !blockedWords.hasMatch(item.name.trim()))
-      .toList();
+    final filtered = rawItems
+        .where((item) => !blockedWords.hasMatch(item.name.trim()))
+        .toList();
 
-  final sourceList = filtered.isNotEmpty
+    final sourceList = filtered.isNotEmpty
         ? filtered
         : [const ReceiptItem(name: 'nama produk', quantity: 1, price: 0)];
 
@@ -234,7 +241,7 @@ class ScanController {
     }
 
     return merged.values.toList();
-}
+  }
 
   Future<int> saveReceipt({
     required String storeName,
@@ -247,8 +254,10 @@ class ScanController {
   }) async {
     final savedPath = await persistImage(imagePath);
     final normalizedItems = normalizeItems(items);
-    final total = normalizedItems.fold<double>( 0,
-          (sum, item) => sum + (item.price * item.quantity),);
+    final total = normalizedItems.fold<double>(
+      0,
+      (sum, item) => sum + (item.price * item.quantity),
+    );
 
     final trimmedNote = note.trim();
     final cleanReceiptDate = receiptDateText.trim();
@@ -268,6 +277,6 @@ class ScanController {
       items: normalizedItems,
     );
 
-    return DatabaseService.instance.insertReceipt(model);
+    return _syncService.saveReceipt(model);
   }
 }
