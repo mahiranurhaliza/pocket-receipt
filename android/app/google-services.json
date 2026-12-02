@@ -1,26 +1,44 @@
 {
   "project_info": {
-    "project_number": "475464428948",
-    "project_id": "pocket-receipt-8e0dd",
-    "storage_bucket": "pocket-receipt-8e0dd.firebasestorage.app"
+    "project_number": "997767118089",
+    "project_id": "pocket-receipt-v1",
+    "storage_bucket": "pocket-receipt-v1.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:475464428948:android:b9579c2468ad02c3cb7381",
+        "mobilesdk_app_id": "1:997767118089:android:77ff3b6000dd638369e7d8",
         "android_client_info": {
           "package_name": "com.example.receipt"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "997767118089-cf7r3cd8opsdlls0qujni85mp6m588kh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.receipt",
+            "certificate_hash": "7245b2d9216072e89064c16476e17bfc9bf63f55"
+          }
+        },
+        {
+          "client_id": "997767118089-do7aggj53kd8fvfn1l0mjd5al6s7a77p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyA2z8vKSHp4mqqGr2xTA1KpoGFzNKdtl0I"
+          "current_key": "AIzaSyBAgv7IZQjKH6kX1zG4_InuPcyyZ6891Es"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "997767118089-do7aggj53kd8fvfn1l0mjd5al6s7a77p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class BarChartDataData {
@@ -19,6 +20,7 @@ class ResponsiveBarChart extends StatelessWidget {
   final String title;
   final String totalExpense;
   final double maxValue;
+  final ValueChanged<int>? onItemSelected;
 
   const ResponsiveBarChart({
     super.key,
@@ -26,10 +28,25 @@ class ResponsiveBarChart extends StatelessWidget {
     this.title = 'This week expense',
     this.totalExpense = 'Rp231.000',
     this.maxValue = 440000,
+    this.onItemSelected,
   });
 
   @override
   Widget build(BuildContext context) {
+    final List<BarChartDataData> eightItems = items.length == 8
+        ? items
+        : List.generate(
+            8,
+            (i) => i < items.length
+                ? items[i]
+                : BarChartDataData(
+                    label: 'W${i + 1}',
+                    value: 0,
+                    isThisMonth: i >= 4,
+                    isSelected: i == 7,
+                  ),
+          );
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -41,7 +58,6 @@ class ResponsiveBarChart extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header Teks
           Text(
             title,
             style: const TextStyle(
@@ -63,24 +79,45 @@ class ResponsiveBarChart extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Area Background Grafik dengan CustomPainter (Grid + Bars)
           Container(
-            height: 190,
+            height: 235,
             width: double.infinity,
             decoration: BoxDecoration(
               color: const Color(0x33FFF185),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: CustomPaint(
-              painter: _BarChartPainter(
-                items: items,
-                maxValue: maxValue,
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const double rightYAxisWidth = 46.0;
+                final double chartWidth = (constraints.maxWidth - rightYAxisWidth)
+                    .clamp(60.0, constraints.maxWidth);
+
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) {
+                    if (onItemSelected == null || eightItems.isEmpty) return;
+                    final dx = details.localPosition.dx;
+                    if (dx >= 0 && dx <= chartWidth) {
+                      final barAreaWidth = chartWidth / eightItems.length;
+                      final index = (dx / barAreaWidth)
+                          .floor()
+                          .clamp(0, eightItems.length - 1);
+                      onItemSelected!(index);
+                    }
+                  },
+                  child: CustomPaint(
+                    size: Size(constraints.maxWidth, constraints.maxHeight),
+                    painter: _BarChartPainter(
+                      items: eightItems,
+                      fallbackMaxValue: maxValue,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(height: 14),
 
-          // Legenda Keterangan
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -133,25 +170,49 @@ class ResponsiveBarChart extends StatelessWidget {
 
 class _BarChartPainter extends CustomPainter {
   final List<BarChartDataData> items;
-  final double maxValue;
+  final double fallbackMaxValue;
 
   _BarChartPainter({
     required this.items,
-    required this.maxValue,
+    required this.fallbackMaxValue,
   });
+
+  static String _formatCompact(double value) {
+    if (value >= 1000000) {
+      final jt = value / 1000000;
+      return '${jt.toStringAsFixed(jt % 1 == 0 ? 0 : 1)}jt';
+    }
+    if (value >= 1000) {
+      final rb = value / 1000;
+      return '${rb.toStringAsFixed(rb % 1 == 0 ? 0 : 0)}k';
+    }
+    return value.toStringAsFixed(0);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    const double topPadding = 24.0;
-    const double bottomPadding = 40.0;
-    const double rightYAxisWidth = 50.0; // Area khusus untuk Sumbu Y di kanan
+    const double topPadding = 18.0;
+    const double bottomPadding = 58.0;
+    const double rightYAxisWidth = 46.0;
 
-    final double chartHeight = size.height - topPadding - bottomPadding;
-    final double chartWidth = size.width - rightYAxisWidth;
+    final double chartHeight =
+        (size.height - topPadding - bottomPadding).clamp(40.0, 400.0);
+    final double chartWidth =
+        (size.width - rightYAxisWidth).clamp(60.0, size.width);
 
-    // --- 1. MENGGAMBAR DASHED GRID LINES & LABEL SUMBU Y DI KANAN ---
-    final List<double> ySteps = [440000, 285000, 135000, 0];
-    final List<String> yLabels = ['440k', '285k', '135k', '0'];
+    final values = items.map((e) => e.value).toList();
+    final double rawMin =
+        values.isEmpty ? 0.0 : values.reduce((a, b) => a < b ? a : b);
+    final double rawMax =
+        values.isEmpty ? fallbackMaxValue : values.reduce((a, b) => a > b ? a : b);
+
+    final double minVal = rawMin < 0 ? 0.0 : rawMin;
+    final double maxVal =
+        rawMax > minVal ? rawMax : (rawMax > 0 ? rawMax : fallbackMaxValue);
+
+    const int levelCount = 5;
+    final double span = (maxVal - minVal) > 0 ? (maxVal - minVal) : maxVal;
+    final double step = span > 0 ? span / levelCount : 0.0;
 
     final Paint dashPaint = Paint()
       ..color = const Color(0x7F1E1E1E)
@@ -161,55 +222,59 @@ class _BarChartPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     );
 
-    for (int i = 0; i < ySteps.length; i++) {
-      double ratio = ySteps[i] / maxValue;
-      double y = topPadding + (chartHeight * (1.0 - ratio));
+    for (int i = 0; i < levelCount; i++) {
+      final int levelNumber = levelCount - i;
+      final double levelValue = minVal + (step * levelNumber);
 
-      // Gambar Garis Putus-putus
-      _drawDashedLine(canvas, Offset(10, y), Offset(chartWidth - 5, y), dashPaint);
+      final double levelRatio = (levelNumber - 1) / (levelCount - 1);
+      final double y = topPadding + (chartHeight * (1.0 - levelRatio));
 
-      // Gambar Label Sumbu Y di Sebelah Kanan
+      _drawDashedLine(canvas, Offset(8, y), Offset(chartWidth - 6, y), dashPaint);
+
       textPainter.text = TextSpan(
-        text: yLabels[i],
+        text: _formatCompact(levelValue),
         style: const TextStyle(
           color: Color(0xFF1E1E1E),
-          fontSize: 15,
+          fontSize: 11,
           fontFamily: 'Bricolage Grotesque',
-          fontWeight: FontWeight.w400,
+          fontWeight: FontWeight.w500,
         ),
       );
       textPainter.layout();
       textPainter.paint(
         canvas,
-        Offset(chartWidth + 8, y - (textPainter.height / 2)),
+        Offset(chartWidth + 4, y - (textPainter.height / 2)),
       );
     }
 
-    // --- 2. MENGGAMBAR BATANG GRAFIK & LABEL SUMBU X ---
     if (items.isEmpty) return;
 
-    double barAreaWidth = chartWidth / items.length;
-    double barWidth = (barAreaWidth * 0.55).clamp(16.0, 32.0);
+    final double barAreaWidth = chartWidth / items.length;
+    final double barWidth = (barAreaWidth * 0.50).clamp(10.0, 24.0);
+    final double bottomY = topPadding + chartHeight;
 
     for (int i = 0; i < items.length; i++) {
       final item = items[i];
-      double centerX = (i * barAreaWidth) + (barAreaWidth / 2);
+      final double centerX = (i * barAreaWidth) + (barAreaWidth / 2);
 
-      // Hitung tinggi batang secara presisi
-      double barRatio = (item.value / maxValue).clamp(0.0, 1.0);
-      double currentBarHeight = chartHeight * barRatio;
-      double barTop = topPadding + (chartHeight - currentBarHeight);
-      double barBottom = topPadding + chartHeight;
+      double barRatio;
+      if (maxVal == minVal) {
+        barRatio = maxVal > 0 ? 1.0 : 0.05;
+      } else {
+        barRatio = ((item.value - minVal) / (maxVal - minVal)).clamp(0.05, 1.0);
+      }
 
-      Rect barRect = Rect.fromLTRB(
+      final double currentBarHeight = chartHeight * barRatio;
+      final double barTop = bottomY - currentBarHeight;
+
+      final Rect barRect = Rect.fromLTRB(
         centerX - (barWidth / 2),
         barTop,
         centerX + (barWidth / 2),
-        barBottom,
+        bottomY,
       );
 
-      // Paint untuk warna/gradien batang
-      Paint barPaint = Paint();
+      final Paint barPaint = Paint();
       if (item.isThisMonth) {
         barPaint.shader = const LinearGradient(
           begin: Alignment.topCenter,
@@ -220,51 +285,60 @@ class _BarChartPainter extends CustomPainter {
         barPaint.color = const Color(0xB2D2BFEE);
       }
 
-      // Draw Bar dengan border radius tumpul di bagian atas
-      RRect roundedBar = RRect.fromRectAndCorners(
+      final RRect roundedBar = RRect.fromRectAndCorners(
         barRect,
         topLeft: const Radius.circular(4),
         topRight: const Radius.circular(4),
       );
       canvas.drawRRect(roundedBar, barPaint);
 
-      // --- 3. MENGGAMBAR LABEL SUMBU X & GARIS UNDERLINE (JIKA SELECTED) ---
-      double labelY = barBottom + 8;
+      if (item.isSelected) {
+        final Paint highlightPaint = Paint()
+          ..color = const Color(0xFF1E1E1E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+        canvas.drawRRect(roundedBar, highlightPaint);
+      }
 
       textPainter.text = TextSpan(
         text: item.label,
-        style: const TextStyle(
-          color: Color(0xFF1E1E1E),
-          fontSize: 14,
+        style: TextStyle(
+          color: const Color(0xFF1E1E1E),
+          fontSize: 10,
           fontFamily: 'Bricolage Grotesque',
-          fontWeight: FontWeight.w400,
+          fontWeight: item.isSelected ? FontWeight.w700 : FontWeight.w500,
         ),
       );
       textPainter.layout();
-      textPainter.paint(
-        canvas,
-        Offset(centerX - (textPainter.width / 2), labelY),
-      );
 
-      // Garis hitam tebal di bawah label jika selected (seperti rentang '19-25' pada referensi)
+      final double verticalTextHeight = textPainter.width;
+      final double verticalTextWidth = textPainter.height;
+      final double startY = bottomY + 6 + verticalTextHeight;
+
+      canvas.save();
+      canvas.translate(centerX - (verticalTextWidth / 2), startY);
+      canvas.rotate(-math.pi / 2);
+      textPainter.paint(canvas, Offset.zero);
+      canvas.restore();
+
       if (item.isSelected) {
-        Paint underlinePaint = Paint()
+        final Paint underlinePaint = Paint()
           ..color = const Color(0xFF1E1E1E)
           ..strokeWidth = 1.5;
 
+        final double underlineY = bottomY + 10 + verticalTextHeight;
         canvas.drawLine(
-          Offset(centerX - 18, labelY + textPainter.height + 2),
-          Offset(centerX + 18, labelY + textPainter.height + 2),
+          Offset(centerX - 8, underlineY),
+          Offset(centerX + 8, underlineY),
           underlinePaint,
         );
       }
     }
   }
 
-  // Fungsi helper untuk menarik garis putus-putus
   void _drawDashedLine(Canvas canvas, Offset start, Offset end, Paint paint) {
-    double dashWidth = 3.0;
-    double dashSpace = 3.0;
+    const double dashWidth = 3.0;
+    const double dashSpace = 3.0;
     double startX = start.dx;
 
     while (startX < end.dx) {
@@ -279,6 +353,7 @@ class _BarChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarChartPainter oldDelegate) {
-    return oldDelegate.items != items || oldDelegate.maxValue != maxValue;
+    return oldDelegate.items != items ||
+        oldDelegate.fallbackMaxValue != fallbackMaxValue;
   }
 }

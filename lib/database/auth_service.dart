@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:async' as dart_async;
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -35,29 +39,36 @@ class AuthResult {
 }
 
 class AuthService {
+  AuthService({FirebaseAuth? firebaseAuth})
+      : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+
+  final FirebaseAuth _firebaseAuth;
+
   static Database? _db;
   static const _storage = FlutterSecureStorage();
   static const _sessionKey = 'logged_in_user_id';
+  static const _uidSessionKey = 'logged_in_firebase_uid';
   static const _entrySourceKey = 'auth_entry_source';
   static const String defaultServerClientId =
-      '959333185226-3ehlgvb0dbc2j5mkk3s03qu2n5hboreq.apps.googleusercontent.com';
+      '997767118089-do7aggj53kd8fvfn1l0mjd5al6s7a77p.apps.googleusercontent.com';
   static bool _googleInitialized = false;
 
   static final ValueNotifier<SessionSnapshot> activeSessionNotifier =
       ValueNotifier<SessionSnapshot>(const SessionSnapshot());
 
-  Future<Database> get database async {
+  dart_async.Future<Database> get database async {
     if (_db != null) return _db!;
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'receipt_auth.db');
 
     _db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid TEXT,
             name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT,
@@ -109,6 +120,12 @@ class AuthService {
             'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_normalized ON users (LOWER(TRIM(email)))',
           );
         }
+
+        if (oldVersion < 4) {
+          await db.execute(
+            'ALTER TABLE users ADD COLUMN uid TEXT',
+          ).catchError((_) async {});
+        }
       },
     );
     return _db!;
@@ -129,7 +146,7 @@ class AuthService {
     _googleInitialized = true;
   }
 
-  Future<Map<String, dynamic>?> _findUserRowByEmail(String email) async {
+  Future<Map<String, Object?>?> _findUserRowByEmail(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty) return null;
 
@@ -150,7 +167,19 @@ class AuthService {
   }
 
   Future<void> _persistSession(UserModel user, AuthEntrySource source) async {
-    await _storage.write(key: _sessionKey, value: user.id.toString());
+    if (user.id != null) {
+      await _storage.write(key: _sessionKey, value: user.id.toString());
+    } else {
+      await _storage.delete(key: _sessionKey);
+    }
+
+    final cleanUid = (user.uid ?? '').trim();
+    if (cleanUid.isNotEmpty) {
+      await _storage.write(key: _uidSessionKey, value: cleanUid);
+    } else {
+      await _storage.delete(key: _uidSessionKey);
+    }
+
     await _storage.write(key: _entrySourceKey, value: source.name);
     activeSessionNotifier.value = SessionSnapshot(
       user: user,
@@ -158,8 +187,31 @@ class AuthService {
     );
   }
 
-  /// Signup manual (email & password):
-  /// Selalu cek ke database apakah email sudah terdaftar (baik local maupun google).
+  String _mapFirebaseAuthError(FirebaseAuthException e, {required bool isSignup}) {
+    switch (e.code) {
+      case 'email-already-in-use':
+        return 'Email ini sudah terdaftar. Silakan login atau gunakan metode yang sesuai.';
+      case 'invalid-email':
+        return 'Format email tidak valid.';
+      case 'weak-password':
+        return 'Password terlalu lemah (minimal 6 karakter).';
+      case 'user-not-found':
+      case 'invalid-credential':
+        return isSignup
+            ? 'Gagal mendaftarkan akun. Periksa kembali email dan password.'
+            : 'Email atau password tidak sesuai.';
+      case 'wrong-password':
+        return 'Password salah.';
+      case 'account-exists-with-different-credential':
+        return 'Email ini sudah terdaftar dengan metode login berbeda.';
+      case 'network-request-failed':
+        return 'Koneksi internet bermasalah. Silakan coba lagi.';
+      default:
+        return e.message ?? 'Terjadi kesalahan autentikasi (${e.code}).';
+    }
+  }
+
+  /// Signup email & password via Firebase Auth + cache profil lokal.
   Future<AuthResult> signUp({
     required String name,
     required String email,
@@ -175,44 +227,58 @@ class AuthService {
       );
     }
 
-    final existingRow = await _findUserRowByEmail(cleanEmail);
-    if (existingRow != null) {
-      final provider = ((existingRow['auth_provider'] as String?) ?? 'local')
-          .trim()
-          .toLowerCase();
-      if (provider == 'google') {
+    try {
+      final credential = await _firebaseAuth.createUserWithEmailAndPassword(
+        email: cleanEmail,
+        password: password,
+      );
+      final fbUser = credential.user;
+      if (fbUser == null) {
         return const AuthResult(
           success: false,
-          message:
-              'Email ini sudah terdaftar melalui Google. Silakan login menggunakan Google.',
+          message: 'Gagal membuat akun di Firebase.',
         );
       }
-      return const AuthResult(
-        success: false,
-        message:
-            'Email ini sudah terdaftar melalui email & password. Silakan login menggunakan email & password.',
-      );
-    }
 
-    final db = await database;
-    final salt = PasswordHelper.generateSalt();
-    final hash = PasswordHelper.hashPassword(password, salt);
-    final createdAt = DateTime.now().toIso8601String();
+      await fbUser.updateDisplayName(cleanName);
+      final createdAt = DateTime.now().toIso8601String();
+      final db = await database;
+      final salt = PasswordHelper.generateSalt();
+      final hash = PasswordHelper.hashPassword(password, salt);
 
-    try {
-      final id = await db.insert('users', {
-        'name': cleanName,
-        'email': cleanEmail,
-        'password_hash': hash,
-        'salt': salt,
-        'auth_provider': 'local',
-        'created_at': createdAt,
-      });
+      final existingRow = await _findUserRowByEmail(cleanEmail);
+      int localId;
+      if (existingRow == null) {
+        localId = await db.insert('users', {
+          'uid': fbUser.uid,
+          'name': cleanName,
+          'email': cleanEmail,
+          'password_hash': hash,
+          'salt': salt,
+          'auth_provider': 'local',
+          'created_at': createdAt,
+        });
+      } else {
+        localId = existingRow['id'] as int;
+        await db.update(
+          'users',
+          {
+            'uid': fbUser.uid,
+            'name': cleanName,
+            'password_hash': hash,
+            'salt': salt,
+            'auth_provider': 'local',
+          },
+          where: 'id = ?',
+          whereArgs: [localId],
+        );
+      }
 
       final createdUser = UserModel(
-        id: id,
+        id: localId,
+        uid: fbUser.uid,
         name: cleanName,
-        email: cleanEmail,
+        email: fbUser.email?.trim().toLowerCase() ?? cleanEmail,
         authProvider: 'local',
         createdAt: createdAt,
       );
@@ -224,23 +290,20 @@ class AuthService {
         message: 'Akun berhasil dibuat.',
         user: createdUser,
       );
-    } on DatabaseException catch (e) {
-      if (e.isUniqueConstraintError()) {
-        return const AuthResult(
-          success: false,
-          message:
-              'Email sudah terdaftar. Silakan gunakan email lain atau login sesuai metode pendaftaran.',
-        );
-      }
+    } on FirebaseAuthException catch (e) {
       return AuthResult(
         success: false,
-        message: 'Gagal menyimpan akun: ${e.toString()}',
+        message: _mapFirebaseAuthError(e, isSignup: true),
+      );
+    } catch (e) {
+      return AuthResult(
+        success: false,
+        message: 'Gagal mendaftarkan akun: $e',
       );
     }
   }
 
-  /// Login manual (email & password):
-  /// Hanya berhasil jika email terdaftar dengan metode 'local' dan password cocok.
+  /// Login email & password via Firebase Auth + sinkronisasi cache lokal.
   Future<AuthResult> login({
     required String email,
     required String password,
@@ -253,60 +316,85 @@ class AuthService {
       );
     }
 
-    final row = await _findUserRowByEmail(cleanEmail);
-    if (row == null) {
-      return const AuthResult(
+    try {
+      final credential = await _firebaseAuth.signInWithEmailAndPassword(
+        email: cleanEmail,
+        password: password,
+      );
+      final fbUser = credential.user;
+      if (fbUser == null) {
+        return const AuthResult(
+          success: false,
+          message: 'Gagal masuk ke akun.',
+        );
+      }
+
+      final existingRow = await _findUserRowByEmail(cleanEmail);
+      final resolvedEmail = fbUser.email?.trim().toLowerCase() ?? cleanEmail;
+      final resolvedName = (fbUser.displayName?.trim().isNotEmpty ?? false)
+          ? fbUser.displayName!.trim()
+          : ((existingRow?['name'] as String?)?.trim().isNotEmpty ?? false)
+              ? (existingRow!['name'] as String).trim()
+              : resolvedEmail.split('@').first;
+      final createdAt = (existingRow?['created_at'] as String?) ??
+          DateTime.now().toIso8601String();
+
+      final db = await database;
+      int localId;
+      if (existingRow == null) {
+        localId = await db.insert('users', {
+          'uid': fbUser.uid,
+          'name': resolvedName,
+          'email': resolvedEmail,
+          'password_hash': null,
+          'salt': null,
+          'auth_provider': 'local',
+          'created_at': createdAt,
+        });
+      } else {
+        localId = existingRow['id'] as int;
+        await db.update(
+          'users',
+          {
+            'uid': fbUser.uid,
+            'name': resolvedName,
+          },
+          where: 'id = ?',
+          whereArgs: [localId],
+        );
+      }
+
+      final activeUser = UserModel(
+        id: localId,
+        uid: fbUser.uid,
+        name: resolvedName,
+        email: resolvedEmail,
+        authProvider:
+            ((existingRow?['auth_provider'] as String?) ?? 'local').trim(),
+        createdAt: createdAt,
+      );
+
+      await _persistSession(activeUser, AuthEntrySource.login);
+
+      return AuthResult(
+        success: true,
+        message: 'Login berhasil.',
+        user: activeUser,
+      );
+    } on FirebaseAuthException catch (e) {
+      return AuthResult(
         success: false,
-        message: 'Email belum terdaftar. Silakan daftar akun terlebih dahulu.',
+        message: _mapFirebaseAuthError(e, isSignup: false),
+      );
+    } catch (e) {
+      return AuthResult(
+        success: false,
+        message: 'Terjadi kesalahan saat login: $e',
       );
     }
-
-    final provider =
-        ((row['auth_provider'] as String?) ?? 'local').trim().toLowerCase();
-    if (provider == 'google') {
-      return const AuthResult(
-        success: false,
-        message:
-            'Akun ini terdaftar melalui Google. Silakan login menggunakan tombol Google.',
-      );
-    }
-
-    final storedSalt = row['salt'] as String?;
-    final storedHash = row['password_hash'] as String?;
-    if (storedSalt == null || storedHash == null) {
-      return const AuthResult(
-        success: false,
-        message:
-            'Akun ini tidak memiliki kredensial email & password. Silakan gunakan metode pendaftaran yang sesuai.',
-      );
-    }
-
-    final isValid = PasswordHelper.verifyPassword(
-      inputPassword: password,
-      storedSalt: storedSalt,
-      storedHash: storedHash,
-    );
-
-    if (!isValid) {
-      return const AuthResult(
-        success: false,
-        message: 'Password salah.',
-      );
-    }
-
-    final user = UserModel.fromMap(row);
-    await _persistSession(user, AuthEntrySource.login);
-
-    return AuthResult(
-      success: true,
-      message: 'Login berhasil.',
-      user: user,
-    );
   }
 
-  /// Autentikasi Google dengan pemisahan ketat antara signup dan login:
-  /// - Jika [isSignup == true]: cek database dulu; jika email sudah ada (baik local maupun google), ditolak.
-  /// - Jika [isSignup == false]: cek database dulu; jika belum terdaftar ditolak, dan jika terdaftar sebagai 'local' ditolak.
+  /// Sign Up & Sign In with Google melalui GoogleSignIn + FirebaseAuth.
   Future<AuthResult> signInWithGoogle({
     required bool isSignup,
     AuthEntrySource? entrySource,
@@ -332,7 +420,26 @@ class AuthService {
       final GoogleSignInAccount googleUser =
           await GoogleSignIn.instance.authenticate();
 
-      final cleanEmail = googleUser.email.trim().toLowerCase();
+      final idToken = googleUser.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        return const AuthResult(
+          success: false,
+          message: 'Token autentikasi Google tidak ditemukan.',
+        );
+      }
+
+      final oauthCredential = GoogleAuthProvider.credential(idToken: idToken);
+      final userCredential =
+          await _firebaseAuth.signInWithCredential(oauthCredential);
+      final fbUser = userCredential.user;
+      if (fbUser == null) {
+        return const AuthResult(
+          success: false,
+          message: 'Gagal menghubungkan akun Google ke Firebase.',
+        );
+      }
+
+      final cleanEmail = (fbUser.email ?? googleUser.email).trim().toLowerCase();
       if (cleanEmail.isEmpty) {
         return const AuthResult(
           success: false,
@@ -340,40 +447,24 @@ class AuthService {
         );
       }
 
-      final rawName = googleUser.displayName?.trim();
+      final rawName = (fbUser.displayName ?? googleUser.displayName)?.trim();
       final fallbackName = cleanEmail.split('@').first;
       final cleanName =
           (rawName == null || rawName.isEmpty) ? fallbackName : rawName;
 
+      if ((fbUser.displayName ?? '').trim().isEmpty) {
+        await fbUser.updateDisplayName(cleanName);
+      }
+
       final db = await database;
       final existingRow = await _findUserRowByEmail(cleanEmail);
+      final createdAt = (existingRow?['created_at'] as String?) ??
+          DateTime.now().toIso8601String();
 
-      if (isSignup) {
-        if (existingRow != null) {
-          final existingProvider =
-              ((existingRow['auth_provider'] as String?) ?? 'local')
-                  .trim()
-                  .toLowerCase();
-          try {
-            await GoogleSignIn.instance.signOut();
-          } catch (_) {}
-
-          if (existingProvider == 'google') {
-            return const AuthResult(
-              success: false,
-              message:
-                  'Email Google ini sudah terdaftar. Silakan login menggunakan Google.',
-            );
-          }
-          return const AuthResult(
-            success: false,
-            message:
-                'Email ini sudah terdaftar melalui email & password. Silakan login menggunakan email & password.',
-          );
-        }
-
-        final createdAt = DateTime.now().toIso8601String();
-        final id = await db.insert('users', {
+      int localId;
+      if (existingRow == null) {
+        localId = await db.insert('users', {
+          'uid': fbUser.uid,
           'name': cleanName,
           'email': cleanEmail,
           'password_hash': null,
@@ -381,75 +472,38 @@ class AuthService {
           'auth_provider': 'google',
           'created_at': createdAt,
         });
-
-        final createdUser = UserModel(
-          id: id,
-          name: cleanName,
-          email: cleanEmail,
-          authProvider: 'google',
-          createdAt: createdAt,
-        );
-
-        await _persistSession(createdUser, resolvedSource);
-
-        return AuthResult(
-          success: true,
-          message: 'Akun Google berhasil didaftarkan.',
-          user: createdUser,
-        );
       } else {
-        if (existingRow == null) {
-          try {
-            await GoogleSignIn.instance.signOut();
-          } catch (_) {}
-          return const AuthResult(
-            success: false,
-            message:
-                'Akun Google ini belum terdaftar. Silakan daftar terlebih dahulu.',
-          );
-        }
-
-        final existingProvider =
-            ((existingRow['auth_provider'] as String?) ?? 'local')
-                .trim()
-                .toLowerCase();
-        if (existingProvider != 'google') {
-          try {
-            await GoogleSignIn.instance.signOut();
-          } catch (_) {}
-          return const AuthResult(
-            success: false,
-            message:
-                'Email ini terdaftar menggunakan email & password. Silakan login dengan email & password.',
-          );
-        }
-
-        final existingId = existingRow['id'] as int;
+        localId = existingRow['id'] as int;
         await db.update(
           'users',
           {
+            'uid': fbUser.uid,
             'name': cleanName,
+            'auth_provider': 'google',
           },
           where: 'id = ?',
-          whereArgs: [existingId],
-        );
-
-        final updatedRows = await db.query(
-          'users',
-          where: 'id = ?',
-          whereArgs: [existingId],
-          limit: 1,
-        );
-        final activeUser = UserModel.fromMap(updatedRows.first);
-
-        await _persistSession(activeUser, resolvedSource);
-
-        return AuthResult(
-          success: true,
-          message: 'Berhasil masuk dengan akun Google.',
-          user: activeUser,
+          whereArgs: [localId],
         );
       }
+
+      final activeUser = UserModel(
+        id: localId,
+        uid: fbUser.uid,
+        name: cleanName,
+        email: cleanEmail,
+        authProvider: 'google',
+        createdAt: createdAt,
+      );
+
+      await _persistSession(activeUser, resolvedSource);
+
+      return AuthResult(
+        success: true,
+        message: isSignup
+            ? 'Akun Google berhasil didaftarkan.'
+            : 'Berhasil masuk dengan akun Google.',
+        user: activeUser,
+      );
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return const AuthResult(
@@ -461,6 +515,11 @@ class AuthService {
         success: false,
         message: 'Gagal autentikasi Google: ${e.description ?? e.code.name}',
       );
+    } on FirebaseAuthException catch (e) {
+      return AuthResult(
+        success: false,
+        message: _mapFirebaseAuthError(e, isSignup: isSignup),
+      );
     } catch (e) {
       return AuthResult(
         success: false,
@@ -470,6 +529,29 @@ class AuthService {
   }
 
   Future<UserModel?> getCurrentUser() async {
+    final fbUser = _firebaseAuth.currentUser;
+    if (fbUser != null) {
+      final cleanEmail = (fbUser.email ?? '').trim().toLowerCase();
+      final existingRow =
+          cleanEmail.isNotEmpty ? await _findUserRowByEmail(cleanEmail) : null;
+      final resolvedName = (fbUser.displayName?.trim().isNotEmpty ?? false)
+          ? fbUser.displayName!.trim()
+          : ((existingRow?['name'] as String?)?.trim().isNotEmpty ?? false)
+              ? (existingRow!['name'] as String).trim()
+              : (cleanEmail.isNotEmpty ? cleanEmail.split('@').first : 'You');
+
+      return UserModel(
+        id: existingRow?['id'] as int?,
+        uid: fbUser.uid,
+        name: resolvedName,
+        email: cleanEmail,
+        authProvider:
+            ((existingRow?['auth_provider'] as String?) ?? 'google').trim(),
+        createdAt: (existingRow?['created_at'] as String?) ??
+            DateTime.now().toIso8601String(),
+      );
+    }
+
     final rawId = await _storage.read(key: _sessionKey);
     if (rawId == null) return null;
 
@@ -512,8 +594,12 @@ class AuthService {
 
   Future<void> logout() async {
     await _storage.delete(key: _sessionKey);
+    await _storage.delete(key: _uidSessionKey);
     await _storage.delete(key: _entrySourceKey);
     activeSessionNotifier.value = const SessionSnapshot();
+    try {
+      await _firebaseAuth.signOut();
+    } catch (_) {}
     try {
       if (_googleInitialized) {
         await GoogleSignIn.instance.signOut();

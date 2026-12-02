@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../backend/fitur_portfolio.dart';
 import '../fitur_history/history_feature_page.dart';
 import '../fitur_scan/scan_feature_page.dart';
 import 'portfolio.dart';
@@ -15,12 +16,14 @@ void main() {
   );
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     this.userName = 'You',
-    this.period = '1 Sep-30 Sep 2026',
-    this.expenses = 'Rp1.000.000',
+    this.period,
+    this.expenses,
+    this.repository,
+    this.userId,
     this.onProfile,
     this.onProfileTap,
     this.onPortfolio,
@@ -30,8 +33,10 @@ class HomeScreen extends StatelessWidget {
   });
 
   final String userName;
-  final String period;
-  final String expenses;
+  final String? period;
+  final String? expenses;
+  final ReceiptRepository? repository;
+  final String? userId;
   final VoidCallback? onProfile;
   final VoidCallback? onProfileTap;
   final VoidCallback? onPortfolio;
@@ -40,199 +45,245 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onScan;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<PortfolioSnapshot> _snapshotFuture;
+  bool _initialized = false;
+
+  DateTime _currentMonthPeriod() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month);
+  }
+
+  String _formatCurrentPeriodLabel(DateTime monthPeriod) {
+    final lastDay = DateTime(monthPeriod.year, monthPeriod.month + 1, 0);
+    return '1 ${monthNames[monthPeriod.month - 1]}-${dateLabel(lastDay)}';
+  }
+
+  Future<PortfolioSnapshot> _fetchCurrentMonthSnapshot() async {
+    final monthPeriod = _currentMonthPeriod();
+    final repo = widget.repository ?? AnalyticsSource.repository;
+    final uid = widget.userId ?? AnalyticsSource.userId;
+    final records = await repo.fetch(uid);
+    return PortfolioSnapshot(monthPeriod, records);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _snapshotFuture = _fetchCurrentMonthSnapshot();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      return;
+    }
+    setState(() {
+      _snapshotFuture = _fetchCurrentMonthSnapshot();
+    });
+  }
+
+  Future<void> _openAndRefresh(Widget page) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (!mounted) return;
+    setState(() {
+      _snapshotFuture = _fetchCurrentMonthSnapshot();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final fallbackPeriod =
+        widget.period ?? _formatCurrentPeriodLabel(_currentMonthPeriod());
+    final fallbackExpenses = widget.expenses ?? rupiah(0);
+
     return Scaffold(
       backgroundColor: const Color(0xFFDDDDDD),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final pageHeight = constraints.maxHeight < 900
-              ? 900.0
-              : constraints.maxHeight;
-          final contentWidth =
-              (constraints.maxWidth - 50).clamp(0.0, 440.0).toDouble();
-          final contentLeft = (constraints.maxWidth - contentWidth) / 2;
-          final tileGap = contentWidth >= 355 ? 25.0 : 16.0;
-          final tileWidth = (contentWidth - tileGap) / 2;
+      body: FutureBuilder<PortfolioSnapshot>(
+        future: _snapshotFuture,
+        builder: (context, snapshot) {
+          final activePeriod = snapshot.data?.label ?? fallbackPeriod;
+          final activeExpenses = snapshot.hasData
+              ? rupiah(snapshot.data!.total)
+              : (snapshot.connectionState == ConnectionState.done
+                  ? rupiah(0)
+                  : fallbackExpenses);
 
-          return SingleChildScrollView(
-            child: SizedBox(
-              width: constraints.maxWidth,
-              height: pageHeight,
-              child: Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  // --- BACKGROUND RADIAL GRADIENT RESPONSIF ---
-                  // Gradien Kuning
-                  Positioned(
-                    left: constraints.maxWidth * 0.45,
-                    top: -34,
-                    child: Container(
-                      width: constraints.maxWidth * 0.7,
-                      height: constraints.maxWidth * 0.7,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          center: Alignment.center,
-                          radius: 0.5,
-                          colors: [
-                            Color(0xFFFFEC5C),
-                            Color(0x00FFEC5C),
-                          ],
-                          stops: [0.0, 1.0],
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final pageHeight = constraints.maxHeight < 900
+                  ? 900.0
+                  : constraints.maxHeight;
+              final contentWidth =
+                  (constraints.maxWidth - 50).clamp(0.0, 440.0).toDouble();
+              final contentLeft = (constraints.maxWidth - contentWidth) / 2;
+              final tileGap = contentWidth >= 355 ? 25.0 : 16.0;
+              final tileWidth = (contentWidth - tileGap) / 2;
+
+              return SingleChildScrollView(
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  height: pageHeight,
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      // --- BACKGROUND RADIAL GRADIENT RESPONSIF ---
+                      // Gradien Kuning
+                      Positioned(
+                        left: constraints.maxWidth * 0.45,
+                        top: -34,
+                        child: Container(
+                          width: constraints.maxWidth * 0.7,
+                          height: constraints.maxWidth * 0.7,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              center: Alignment.center,
+                              radius: 0.5,
+                              colors: [
+                                Color(0xFFFFEC5C),
+                                Color(0x00FFEC5C),
+                              ],
+                              stops: [0.0, 1.0],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  // Gradien Oranye
-                  Positioned(
-                    left: constraints.maxWidth * 0.05,
-                    top: -9,
-                    child: Container(
-                      width: constraints.maxWidth * 0.7,
-                      height: constraints.maxWidth * 0.7,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          center: Alignment.center,
-                          radius: 0.5,
-                          colors: [
-                            Color(0xFFFFB357),
-                            Color(0x00FFB357),
-                          ],
-                          stops: [0.0, 1.0],
+                      // Gradien Oranye
+                      Positioned(
+                        left: constraints.maxWidth * 0.05,
+                        top: -9,
+                        child: Container(
+                          width: constraints.maxWidth * 0.7,
+                          height: constraints.maxWidth * 0.7,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              center: Alignment.center,
+                              radius: 0.5,
+                              colors: [
+                                Color(0xFFFFB357),
+                                Color(0x00FFB357),
+                              ],
+                              stops: [0.0, 1.0],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  // Gradien Ungu
-                  Positioned(
-                    left: -constraints.maxWidth * 0.2,
-                    top: -63,
-                    child: Container(
-                      width: constraints.maxWidth * 0.7,
-                      height: constraints.maxWidth * 0.7,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          center: Alignment.center,
-                          radius: 0.5,
-                          colors: [
-                            Color(0xFFB696E3),
-                            Color(0x00B696E3),
-                          ],
-                          stops: [0.0, 1.0],
+                      // Gradien Ungu
+                      Positioned(
+                        left: -constraints.maxWidth * 0.2,
+                        top: -63,
+                        child: Container(
+                          width: constraints.maxWidth * 0.7,
+                          height: constraints.maxWidth * 0.7,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              center: Alignment.center,
+                              radius: 0.5,
+                              colors: [
+                                Color(0xFFB696E3),
+                                Color(0x00B696E3),
+                              ],
+                              stops: [0.0, 1.0],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  // ---------------------------------------------
+                      // ---------------------------------------------
 
-                  Positioned(
-                    width: constraints.maxWidth,
-                    height: pageHeight,
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: Color(0x55F8F8F8),
+                      Positioned(
+                        width: constraints.maxWidth,
+                        height: pageHeight,
+                        child: Container(
+                          decoration: const BoxDecoration(
+                            color: Color(0x55F8F8F8),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
 
-                  Positioned(
-                    top: 55,
-                    left: contentLeft + 5,
-                    child: const _AppLogo(),
+                      Positioned(
+                        top: 55,
+                        left: contentLeft + 5,
+                        child: const _AppLogo(),
+                      ),
+                      Positioned(
+                        top: 125,
+                        left: contentLeft,
+                        width: contentWidth,
+                        child: _ProfileCard(
+                          userName: widget.userName,
+                          onPressed: widget.onProfile,
+                          onProfileIconTap: widget.onProfileTap,
+                        ),
+                      ),
+                      Positioned(
+                        top: 220,
+                        left: contentLeft,
+                        width: contentWidth,
+                        child: _InsightsCard(
+                          period: activePeriod,
+                          expenses: activeExpenses,
+                        ),
+                      ),
+                      Positioned(
+                        top: 345,
+                        left: contentLeft,
+                        width: tileWidth,
+                        child: _DashboardTile(
+                          label: 'Portfolio',
+                          asset: 'assets/icons/portfolio.svg',
+                          assetWidth: 100,
+                          assetHeight: 100,
+                          gradientColor: const Color(0xFFFFF185),
+                          onPressed: widget.onPortfolio ??
+                              () => _openAndRefresh(const FiturPortfolio()),
+                        ),
+                      ),
+                      Positioned(
+                        top: 345,
+                        left: contentLeft + tileWidth + tileGap,
+                        width: tileWidth,
+                        child: _DashboardTile(
+                          label: 'Statistic',
+                          asset: 'assets/icons/statistic.svg',
+                          assetWidth: 100,
+                          assetHeight: 100,
+                          gradientColor: const Color(0xFFFFB870),
+                          onPressed: widget.onStatistic ??
+                              () => _openAndRefresh(const StatisticScreen()),
+                        ),
+                      ),
+                      Positioned(
+                        top: 535,
+                        left: contentLeft,
+                        width: contentWidth,
+                        child: _HistoryCard(
+                          onPressed: widget.onHistory ??
+                              () => _openAndRefresh(const HistoryFeaturePage()),
+                        ),
+                      ),
+                      Positioned(
+                        top: pageHeight - 135,
+                        left: (constraints.maxWidth - 80) / 2,
+                        child: _ScanButton(
+                          onPressed: widget.onScan ??
+                              () => _openAndRefresh(const ScanFeaturePage()),
+                        ),
+                      ),
+                    ],
                   ),
-                  Positioned(
-                    top: 125,
-                    left: contentLeft,
-                    width: contentWidth,
-                    child: _ProfileCard(
-                      userName: userName,
-                      onPressed: onProfile,
-                      onProfileIconTap: onProfileTap,
-                    ),
-                  ),
-                  Positioned(
-                    top: 220,
-                    left: contentLeft,
-                    width: contentWidth,
-                    child: _InsightsCard(
-                      period: period,
-                      expenses: expenses,
-                    ),
-                  ),
-                  Positioned(
-                    top: 345,
-                    left: contentLeft,
-                    width: tileWidth,
-                    child: _DashboardTile(
-                      label: 'Portfolio',
-                      asset: 'assets/icons/portfolio.svg',
-                      assetWidth: 100,
-                      assetHeight: 100,
-                      gradientColor: const Color(0xFFFFF185),
-                      onPressed: onPortfolio ??
-                          () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const PortfolioScreen(),
-                              ),
-                            );
-                          },
-                    ),
-                  ),
-                  Positioned(
-                    top: 345,
-                    left: contentLeft + tileWidth + tileGap,
-                    width: tileWidth,
-                    child: _DashboardTile(
-                      label: 'Statistic',
-                      asset: 'assets/icons/statistic.svg',
-                      assetWidth: 100,
-                      assetHeight: 100,
-                      gradientColor: const Color(0xFFFFB870),
-                      onPressed: onStatistic ??
-                          () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const StatisticScreen(),
-                              ),
-                            );
-                          },
-                    ),
-                  ),
-                  Positioned(
-                    top: 535,
-                    left: contentLeft,
-                    width: contentWidth,
-                    child: _HistoryCard(
-                      onPressed: onHistory ??
-                          () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const HistoryFeaturePage(),
-                              ),
-                            );
-                          },
-                    ),
-                  ),
-                  Positioned(
-                    top: pageHeight - 135,
-                    left: (constraints.maxWidth - 80) / 2,
-                    child: _ScanButton(
-                      onPressed: onScan ??
-                          () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const ScanFeaturePage(),
-                              ),
-                            );
-                          },
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
         },
       ),

@@ -2,14 +2,81 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'piechart.dart';
 
-// void main() {
-//   runApp(
-//     const MaterialApp(
-//       debugShowCheckedModeBanner: false,
-//       home: PortfolioScreen(),
-//     ),
-//   );
-// }
+class PortfolioColors {
+  static const Color transportRed = Color(0xFFE53935); // Merah
+  static const Color billsYellow = Color(0xFFFFED7E);
+  static const Color topUpsPurple = Color(0xFFD2BFEE);
+  static const Color foodBeveragesPink = Color(0xFFFF9FC6);
+  static const Color shoppingCyan = Color(0xFF70E5F2);
+
+  static const Color cashDarkGreen = Color(0xFF1B5E20); // Hijau Tua
+  static const Color gopayCyan = Color(0xFF00ACC1); // Cyan
+  static const Color ovoLightPurple = Color(0xFFAB47BC); // Ungu Muda
+  static const Color danaBlue = Color(0xFF1E88E5); // Biru
+  static const Color shopeepayOrange = Color(0xFFFB8C00); // Jingga
+  static const Color bcaDarkPurple = Color(0xFF4A148C); // Ungu Tua
+  static const Color bniPastelOrange = Color(0xFFFFCC80); // Jingga Pastel
+  static const Color briNavy = Color(0xFF0D1B4C); // Navy
+  static const Color mandiriGold = Color(0xFFFBC02D); // Kuning Keemasan
+  static const Color defaultNeutral = Color(0xFF90A4AE);
+
+  static Color? forCategory(String name) {
+    switch (name.trim().toLowerCase()) {
+      case 'transport':
+      case 'transportation':
+        return transportRed;
+      case 'bills':
+        return billsYellow;
+      case 'top-ups':
+      case 'top ups':
+      case 'topup':
+      case 'top up':
+        return topUpsPurple;
+      case 'food & beverages':
+      case 'food and beverages':
+      case 'food & beverage':
+      case 'food':
+        return foodBeveragesPink;
+      case 'shopping':
+        return shoppingCyan;
+      default:
+        return null;
+    }
+  }
+
+  static Color? forPocket(String name) {
+    switch (name.trim().toLowerCase()) {
+      case 'cash':
+        return cashDarkGreen;
+      case 'gopay':
+        return gopayCyan;
+      case 'ovo':
+        return ovoLightPurple;
+      case 'dana':
+        return danaBlue;
+      case 'shopeepay':
+        return shopeepayOrange;
+      case 'bca':
+        return bcaDarkPurple;
+      case 'bni':
+        return bniPastelOrange;
+      case 'bri':
+        return briNavy;
+      case 'mandiri':
+        return mandiriGold;
+      default:
+        return null;
+    }
+  }
+
+  static Color resolve(String name, Color fallback, {required bool isPocket}) {
+    final safeFallback = fallback == Colors.transparent ? defaultNeutral : fallback;
+    if (isPocket) {
+      return forPocket(name) ?? forCategory(name) ?? safeFallback;
+    }
+    return forCategory(name) ?? forPocket(name) ?? safeFallback;
+  }
+}
 
 class PortfolioDisplayItem {
   const PortfolioDisplayItem({
@@ -34,6 +101,9 @@ class PortfolioScreen extends StatefulWidget {
     this.expenses = 'Rp0',
     this.categories = const [],
     this.pockets = const [],
+    this.months = const [],
+    this.selectedMonthIndex = 0,
+    this.onMonthSelected,
     this.onPreviousPeriod,
     this.onNextPeriod,
     this.onSeeAll,
@@ -43,85 +113,12 @@ class PortfolioScreen extends StatefulWidget {
   final String expenses;
   final List<PortfolioDisplayItem> categories;
   final List<PortfolioDisplayItem> pockets;
+  final List<String> months;
+  final int selectedMonthIndex;
+  final ValueChanged<int>? onMonthSelected;
   final VoidCallback? onPreviousPeriod;
   final VoidCallback? onNextPeriod;
   final ValueChanged<String>? onSeeAll;
-
-  static const _defaultCategoryItems = [
-    PortfolioDisplayItem(
-      name: 'BNI',
-      amount: 'Rp575.000',
-      numericValue: 575000,
-      transactions: 'From 23 transactions',
-      color: Color(0xFFC7E212),
-    ),
-    PortfolioDisplayItem(
-      name: 'OVO',
-      amount: 'Rp120.000',
-      numericValue: 120000,
-      transactions: 'From 9 transactions',
-      color: Color(0xFF793ECC),
-    ),
-    PortfolioDisplayItem(
-      name: 'Cash',
-      amount: 'Rp78.000',
-      numericValue: 78000,
-      transactions: 'From 3 transactions',
-      color: Color(0xFF5C5C5C),
-    ),
-    PortfolioDisplayItem(
-      name: 'Gopay',
-      amount: 'Rp172.000',
-      numericValue: 172000,
-      transactions: 'From 4 transactions',
-      color: Color(0xFF00AED6),
-    ),
-    PortfolioDisplayItem(
-      name: 'Shopeepay',
-      amount: 'Rp55.000',
-      numericValue: 55000,
-      transactions: 'From 2 transactions',
-      color: Color(0xFFFF6135),
-    ),
-  ];
-
-  static const _defaultPocketItems = [
-    PortfolioDisplayItem(
-      name: 'Bills',
-      amount: 'Rp575.000',
-      numericValue: 575000,
-      transactions: 'From 23 transactions',
-      color: Color(0xFFFFED7E),
-    ),
-    PortfolioDisplayItem(
-      name: 'Top-ups',
-      amount: 'Rp78.000',
-      numericValue: 78000,
-      transactions: 'From 3 transactions',
-      color: Color(0xFFD2BFEE),
-    ),
-    PortfolioDisplayItem(
-      name: 'Food & Beverages',
-      amount: 'Rp172.000',
-      numericValue: 172000,
-      transactions: 'From 4 transactions',
-      color: Color(0xFFFF9FC6),
-    ),
-    PortfolioDisplayItem(
-      name: 'Transportation',
-      amount: 'Rp55.000',
-      numericValue: 55000,
-      transactions: 'From 2 transactions',
-      color: Color(0xFFFFB870),
-    ),
-    PortfolioDisplayItem(
-      name: 'Shopping',
-      amount: 'Rp120.000',
-      numericValue: 120000,
-      transactions: 'From 9 transactions',
-      color: Color(0xFF70E5F2),
-    ),
-  ];
 
   @override
   State<PortfolioScreen> createState() => _PortfolioScreenState();
@@ -149,6 +146,11 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categoryItems = widget.categories;
+    final pocketItems = widget.pockets;
+    final hasMonthSelector =
+        widget.months.isNotEmpty && widget.onMonthSelected != null;
+
     return Scaffold(
       backgroundColor: const Color(0xFFDDDDDD),
       body: LayoutBuilder(
@@ -161,6 +163,10 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
           final contentLeft = (constraints.maxWidth - contentWidth) / 2;
           final bodyWidth = contentWidth.clamp(0.0, 350.0).toDouble();
 
+          const monthSelectorTop = 200.0;
+          final tabsTop = hasMonthSelector ? 242.0 : 200.0;
+          final contentTop = hasMonthSelector ? 292.0 : 270.0;
+
           return SingleChildScrollView(
             child: SizedBox(
               width: constraints.maxWidth,
@@ -168,8 +174,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // --- BACKGROUND RADIAL GRADIENT RESPONSIF (Sesuai home.dart) ---
-                  // Gradien Kuning
                   Positioned(
                     left: constraints.maxWidth * 0.45,
                     top: -34,
@@ -190,7 +194,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                       ),
                     ),
                   ),
-                  // Gradien Oranye
                   Positioned(
                     left: constraints.maxWidth * 0.05,
                     top: -9,
@@ -211,7 +214,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                       ),
                     ),
                   ),
-                  // Gradien Ungu
                   Positioned(
                     left: -constraints.maxWidth * 0.2,
                     top: -63,
@@ -232,8 +234,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                       ),
                     ),
                   ),
-                  // -------------------------------------------------------------
-
                   Positioned(
                     width: constraints.maxWidth,
                     height: pageHeight,
@@ -243,7 +243,6 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: 40,
                     left: contentLeft,
@@ -263,8 +262,20 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                       onNext: widget.onNextPeriod,
                     ),
                   ),
+                  if (hasMonthSelector)
+                    Positioned(
+                      top: monthSelectorTop,
+                      left: contentLeft,
+                      width: contentWidth,
+                      height: 30,
+                      child: _PortfolioMonthSelector(
+                        months: widget.months,
+                        selectedIndex: widget.selectedMonthIndex,
+                        onSelected: widget.onMonthSelected!,
+                      ),
+                    ),
                   Positioned(
-                    top: 200,
+                    top: tabsTop,
                     left: contentLeft,
                     width: contentWidth,
                     child: _SlidingTabs(
@@ -273,7 +284,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                     ),
                   ),
                   Positioned(
-                    top: 270,
+                    top: contentTop,
                     left: contentLeft + (contentWidth - bodyWidth) / 2,
                     width: bodyWidth,
                     height: 630,
@@ -287,11 +298,13 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                         },
                         children: [
                           _PortfolioContent(
-                            items: widget.categories,
+                            items: categoryItems,
+                            isPocket: false,
                             onSeeAll: widget.onSeeAll,
                           ),
                           _PortfolioContent(
-                            items: widget.pockets,
+                            items: pocketItems,
+                            isPocket: true,
                             onSeeAll: widget.onSeeAll,
                           ),
                         ],
@@ -303,6 +316,76 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _PortfolioMonthSelector extends StatelessWidget {
+  const _PortfolioMonthSelector({
+    required this.months,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<String> months;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < months.length; i++) ...[
+            _PortfolioMonthPill(
+              label: months[i],
+              selected: i == selectedIndex,
+              onPressed: () => onSelected(i),
+            ),
+            if (i != months.length - 1) const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PortfolioMonthPill extends StatelessWidget {
+  const _PortfolioMonthPill({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? const Color(0xFFD2BFEE) : const Color(0xFFF8F8F8),
+      borderRadius: BorderRadius.circular(100),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(100),
+        child: SizedBox(
+          width: 58,
+          height: 30,
+          child: Center(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF1E1E1E),
+                fontFamily: 'Bricolage Grotesque',
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -551,21 +634,49 @@ class _TabButton extends StatelessWidget {
 class _PortfolioContent extends StatelessWidget {
   const _PortfolioContent({
     required this.items,
+    required this.isPocket,
     this.onSeeAll,
   });
 
   final List<PortfolioDisplayItem> items;
+  final bool isPocket;
   final ValueChanged<String>? onSeeAll;
 
   @override
   Widget build(BuildContext context) {
-    final pieData = items
-        .map((item) => PieCategoryData(
-              label: item.name,
-              value: item.numericValue,
-              color: item.color,
-            ))
+    final coloredItems = items
+        .map(
+          (item) => PortfolioDisplayItem(
+            name: item.name,
+            amount: item.amount,
+            numericValue: item.numericValue,
+            transactions: item.transactions,
+            color: PortfolioColors.resolve(
+              item.name,
+              item.color,
+              isPocket: isPocket,
+            ),
+          ),
+        )
         .toList();
+
+    final pieData = coloredItems.isNotEmpty
+        ? coloredItems
+            .map(
+              (item) => PieCategoryData(
+                label: item.name,
+                value: item.numericValue,
+                color: item.color,
+              ),
+            )
+            .toList()
+        : [
+            PieCategoryData(
+              label: '',
+              value: 1,
+              color: const Color(0xFFE5E5E5),
+            ),
+          ];
 
     return Column(
       children: [
@@ -575,13 +686,13 @@ class _PortfolioContent extends StatelessWidget {
         ),
         const SizedBox(height: 30),
         ...List.generate(
-          items.length,
+          coloredItems.length,
           (index) => _PortfolioRow(
-            item: items[index],
+            item: coloredItems[index],
             showTopBorder: index != 0,
             onSeeAll: onSeeAll == null
                 ? null
-                : () => onSeeAll!(items[index].name),
+                : () => onSeeAll!(coloredItems[index].name),
           ),
         ),
       ],

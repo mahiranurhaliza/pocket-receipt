@@ -2,14 +2,54 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'barchart.dart';
 
-// void main() {
-//   runApp(
-//     const MaterialApp(
-//       debugShowCheckedModeBanner: false,
-//       home: StatisticScreen(),
-//     ),
-//   );
-// }
+class StatisticColors {
+  static const Color transportRed = Color(0xFFE53935);
+
+  static const Color cashDarkGreen = Color(0xFF1B5E20);
+  static const Color gopayCyan = Color(0xFF00ACC1);
+  static const Color ovoLightPurple = Color(0xFFAB47BC);
+  static const Color danaBlue = Color(0xFF1E88E5);
+  static const Color shopeepayOrange = Color(0xFFFB8C00);
+  static const Color bcaDarkPurple = Color(0xFF4A148C);
+  static const Color bniPastelOrange = Color(0xFFFFCC80);
+  static const Color briNavy = Color(0xFF0D1B4C);
+  static const Color mandiriGold = Color(0xFFFBC02D);
+
+  static Color resolve({
+    String? category,
+    String? pocket,
+    Color fallback = const Color(0xFF607D8B),
+  }) {
+    final cat = (category ?? '').trim().toLowerCase();
+    if (cat == 'transport' || cat == 'transportation') {
+      return transportRed;
+    }
+
+    final pck = (pocket ?? '').trim().toLowerCase();
+    switch (pck) {
+      case 'cash':
+        return cashDarkGreen;
+      case 'gopay':
+        return gopayCyan;
+      case 'ovo':
+        return ovoLightPurple;
+      case 'dana':
+        return danaBlue;
+      case 'shopeepay':
+        return shopeepayOrange;
+      case 'bca':
+        return bcaDarkPurple;
+      case 'bni':
+        return bniPastelOrange;
+      case 'bri':
+        return briNavy;
+      case 'mandiri':
+        return mandiriGold;
+      default:
+        return fallback;
+    }
+  }
+}
 
 class StatisticDayItem {
   const StatisticDayItem({
@@ -27,15 +67,17 @@ class StatisticTransactionItem {
     required this.amountText,
     required this.source,
     required this.color,
+    this.category,
   });
 
   final String merchant;
   final String amountText;
   final String source;
   final Color color;
+  final String? category;
 }
 
-class StatisticScreen extends StatelessWidget {
+class StatisticScreen extends StatefulWidget {
   const StatisticScreen({
     super.key,
     this.title = 'This week expense',
@@ -43,6 +85,10 @@ class StatisticScreen extends StatelessWidget {
     this.maxValue = 40000,
     this.weeklyItems = const [],
     this.dayCards = const [],
+    this.dayCardsByWeek = const {},
+    this.weekTitles = const [],
+    this.weekTotals = const [],
+    this.initialSelectedWeekIndex = 7,
   });
 
   final String title;
@@ -50,16 +96,22 @@ class StatisticScreen extends StatelessWidget {
   final double maxValue;
   final List<BarChartDataData> weeklyItems;
   final List<StatisticDayItem> dayCards;
+  final Map<int, List<StatisticDayItem>> dayCardsByWeek;
+  final List<String> weekTitles;
+  final List<String> weekTotals;
+  final int initialSelectedWeekIndex;
 
   static const List<BarChartDataData> _defaultWeeklyData = [
-    BarChartDataData(label: '14-20', value: 165000, isThisMonth: false),
-    BarChartDataData(label: '21-27', value: 220000, isThisMonth: false),
-    BarChartDataData(label: '28-4', value: 330000, isThisMonth: true),
-    BarChartDataData(label: '5-11', value: 150000, isThisMonth: true),
-    BarChartDataData(label: '12-18', value: 375000, isThisMonth: true),
+    BarChartDataData(label: 'W2 Nov', value: 120000, isThisMonth: false),
+    BarChartDataData(label: 'W3 Nov', value: 165000, isThisMonth: false),
+    BarChartDataData(label: 'W4 Nov', value: 220000, isThisMonth: false),
+    BarChartDataData(label: 'W5 Nov', value: 185000, isThisMonth: false),
+    BarChartDataData(label: 'W1 Dec', value: 150000, isThisMonth: true),
+    BarChartDataData(label: 'W2 Dec', value: 330000, isThisMonth: true),
+    BarChartDataData(label: 'W3 Dec', value: 275000, isThisMonth: true),
     BarChartDataData(
-      label: '19-25',
-      value: 300000,
+      label: 'W4 Dec',
+      value: 375000,
       isThisMonth: true,
       isSelected: true,
     ),
@@ -70,19 +122,19 @@ class StatisticScreen extends StatelessWidget {
       merchant: 'KANTIN GEDUNG BIRU\nPPBS',
       amountText: 'Rp9.972.000',
       source: 'BNI',
-      color: Color(0xFFC7E212),
+      color: StatisticColors.bniPastelOrange,
     ),
     StatisticTransactionItem(
       merchant: 'KANTIN GEDUNG BIRU\nPPBS',
       amountText: 'Rp9.972.000',
-      source: 'Gopay',
-      color: Color(0xFF00AED6),
+      source: 'GoPay',
+      color: StatisticColors.gopayCyan,
     ),
     StatisticTransactionItem(
       merchant: 'KANTIN GEDUNG BIRU\nPPBS',
       amountText: 'Rp9.972.000',
-      source: 'Shopeepay',
-      color: Color(0xFFFF6135),
+      source: 'ShopeePay',
+      color: StatisticColors.shopeepayOrange,
     ),
   ];
 
@@ -98,7 +150,54 @@ class StatisticScreen extends StatelessWidget {
   ];
 
   @override
+  State<StatisticScreen> createState() => _StatisticScreenState();
+}
+
+class _StatisticScreenState extends State<StatisticScreen> {
+  late int _selectedWeekIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedWeekIndex = widget.initialSelectedWeekIndex.clamp(0, 7);
+  }
+
+  @override
+  void didUpdateWidget(covariant StatisticScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSelectedWeekIndex != widget.initialSelectedWeekIndex) {
+      _selectedWeekIndex = widget.initialSelectedWeekIndex.clamp(0, 7);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final baseWeeklyItems =
+        widget.weeklyItems.isNotEmpty ? widget.weeklyItems : StatisticScreen._defaultWeeklyData;
+    final safeIndex = _selectedWeekIndex.clamp(0, baseWeeklyItems.length - 1);
+
+    final updatedWeeklyItems = List.generate(baseWeeklyItems.length, (i) {
+      final item = baseWeeklyItems[i];
+      return BarChartDataData(
+        label: item.label,
+        value: item.value,
+        isThisMonth: item.isThisMonth,
+        isSelected: i == safeIndex,
+      );
+    });
+
+    final activeTitle = (safeIndex < widget.weekTitles.length)
+        ? widget.weekTitles[safeIndex]
+        : widget.title;
+
+    final activeTotal = (safeIndex < widget.weekTotals.length)
+        ? widget.weekTotals[safeIndex]
+        : widget.totalExpense;
+
+    final activeDayCards = widget.dayCardsByWeek.containsKey(safeIndex)
+        ? widget.dayCardsByWeek[safeIndex]!
+        : (widget.dayCards.isNotEmpty ? widget.dayCards : StatisticScreen._defaultDayCards);
+
     return Scaffold(
       backgroundColor: const Color(0xFFDDDDDD),
       body: LayoutBuilder(
@@ -116,7 +215,6 @@ class StatisticScreen extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // Gradien Kuning
                   Positioned(
                     left: constraints.maxWidth * 0.45,
                     top: -34,
@@ -137,7 +235,6 @@ class StatisticScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Gradien Oranye
                   Positioned(
                     left: constraints.maxWidth * 0.05,
                     top: -9,
@@ -158,7 +255,6 @@ class StatisticScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Gradien Ungu
                   Positioned(
                     left: -constraints.maxWidth * 0.2,
                     top: -63,
@@ -179,7 +275,6 @@ class StatisticScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   Positioned(
                     width: constraints.maxWidth,
                     height: pageHeight,
@@ -189,7 +284,6 @@ class StatisticScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   Positioned(
                     top: -63,
                     left: (constraints.maxWidth - 578) / 2,
@@ -200,8 +294,6 @@ class StatisticScreen extends StatelessWidget {
                       fit: BoxFit.fill,
                     ),
                   ),
-
-                  // --- KONTEN UTAMA DISUSUN MENGGUNAKAN COLUMN AGAR RESPONSIF ---
                   Positioned.fill(
                     child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
@@ -218,15 +310,27 @@ class StatisticScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           ResponsiveBarChart(
-                            items: weeklyItems,
-                            title: title,
-                            totalExpense: totalExpense,
-                            maxValue: maxValue,
+                            items: updatedWeeklyItems,
+                            title: activeTitle,
+                            totalExpense: activeTotal,
+                            maxValue: widget.maxValue,
+                            onItemSelected: (index) {
+                              setState(() => _selectedWeekIndex = index);
+                            },
                           ),
-                          for (final day in dayCards) ...[
+                          if (activeDayCards.isEmpty) ...[
                             const SizedBox(height: 25),
-                            _DayCard(day: day),
-                          ],
+                            const _DayCard(
+                              day: StatisticDayItem(
+                                dateLabel: 'No receipts in this week',
+                                transactions: [],
+                              ),
+                            ),
+                          ] else
+                            for (final day in activeDayCards) ...[
+                              const SizedBox(height: 25),
+                              _DayCard(day: day),
+                            ],
                         ],
                       ),
                     ),
@@ -366,6 +470,12 @@ class _TransactionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = StatisticColors.resolve(
+      category: transaction.category,
+      pocket: transaction.source,
+      fallback: transaction.color,
+    );
+
     return SizedBox(
       height: 69.6666666667,
       child: Stack(
@@ -420,7 +530,7 @@ class _TransactionRow extends StatelessWidget {
                     Container(
                       width: 14.042,
                       height: 14.042,
-                      color: transaction.color,
+                      color: resolvedColor,
                     ),
                     const SizedBox(width: 5),
                     Text(

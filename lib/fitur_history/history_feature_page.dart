@@ -26,22 +26,18 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
 
   int _selectedMonthIndex = DateTime.now().month - 1;
   bool _loading = true;
+  bool _didInitialCloudSync = false;
   List<HistoryDayItem> _days = const [];
 
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    _loadHistory(syncWithCloud: true);
   }
 
-  Future<void> _loadHistory() async {
-    setState(() => _loading = true);
-
-    final receipts =
-        await _controller.loadReceiptsForMonthIndex(_selectedMonthIndex);
+  List<HistoryDayItem> _mapReceiptsToDays(List<ReceiptModel> receipts) {
     final groups = _controller.groupByDay(receipts);
-
-    final mappedDays = groups.map((group) {
+    return groups.map((group) {
       final txs = group.receipts.map((receipt) {
         final txDateTime = _controller.formatReceiptDateTime(receipt.date);
         return HistoryTransactionItem(
@@ -66,17 +62,41 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
         transactions: txs,
       );
     }).toList();
+  }
 
+  Future<void> _loadHistory({bool syncWithCloud = false}) async {
+    if (_days.isEmpty) {
+      setState(() => _loading = true);
+    }
+
+    final localReceipts = await _controller.loadReceiptsForMonthIndex(
+      _selectedMonthIndex,
+      syncWithCloud: false,
+    );
     if (!mounted) return;
     setState(() {
-      _days = mappedDays;
+      _days = _mapReceiptsToDays(localReceipts);
+      _loading = false;
+    });
+
+    final shouldSync = syncWithCloud && !_didInitialCloudSync;
+    if (!shouldSync) return;
+    _didInitialCloudSync = true;
+
+    final syncedReceipts = await _controller.loadReceiptsForMonthIndex(
+      _selectedMonthIndex,
+      syncWithCloud: true,
+    );
+    if (!mounted) return;
+    setState(() {
+      _days = _mapReceiptsToDays(syncedReceipts);
       _loading = false;
     });
   }
 
   Future<void> _onMonthSelected(int index) async {
     setState(() => _selectedMonthIndex = index);
-    await _loadHistory();
+    await _loadHistory(syncWithCloud: false);
   }
 
   Future<void> _openDetail({
@@ -109,7 +129,7 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
     );
 
     if (result != null && mounted) {
-      await _loadHistory();
+      await _loadHistory(syncWithCloud: false);
     }
   }
 
@@ -129,7 +149,7 @@ class _HistoryFeaturePageState extends State<HistoryFeaturePage> {
       selectedMonthIndex: _selectedMonthIndex,
       onMonthSelected: _onMonthSelected,
       days: _days,
-      onTransactionChanged: _loadHistory,
+      onTransactionChanged: () => _loadHistory(syncWithCloud: false),
     );
   }
 }
